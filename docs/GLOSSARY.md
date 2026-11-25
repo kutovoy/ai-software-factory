@@ -27,6 +27,8 @@ Terms used across specs, code and UI. Keep this aligned with `packages/core` typ
 | **Longitudinal quality** | Deterministic comparison of codebase quality across checkpoints (duplication, complexity, dependency growth, churn/rework, review time, change failure rate). |
 | **Standards guard** | `quality.standards` caps public API/schema changes; the review packet records caps vs actual and an exceeded standard stops an agent review gate or needs a human waiver. |
 | **Risk-aware routing** | Routing that sends high-risk work to the deep inference tier regardless of prompt score; low-risk work keeps score-based routing. |
+| **Experiment flag** | A provider-owned boolean flag created before the loop from `experiments.provider` and a deterministic flag id; its evaluated value is recorded and carried into the PR. |
+| **External toolkit** | The left-rail group for self-hosted tools that are not part of the console: Forgejo (proxied) and GrowthBook (direct localhost link). |
 | **Comprehension debt** | The gap between code shipped and code humans understand. It grows when review/reading is removed; planned as a metric and autonomy gate. |
 | **Checkpoint** | A small JSON snapshot of mission state (completed work, decisions, failed approaches, tests, blockers, budget) that lets the next feature start with fresh context. |
 | **Mission Control** | The factory-scoped console view of missions: plan approval, milestones/features, checkpoints, validation evidence, budget and pause/resume/cancel controls. |

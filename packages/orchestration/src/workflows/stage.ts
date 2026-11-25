@@ -15,6 +15,7 @@ import {
   parseValidationEvidence,
 } from '@factory/core/validation/types';
 import type * as activities from '../activities';
+import { experimentPromptLine } from '../experiments/summary';
 import type {
   GateDecisionAck,
   GateDecisionInput,
@@ -221,6 +222,15 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
       ...(input.planDepth ? [`Plan depth: ${input.planDepth}`] : []),
       ...(input.expectedPain ? [`Expected pain: ${input.expectedPain}`] : []),
       ...(input.leverage ? [`Leverage: ${input.leverage}`] : []),
+      ...(input.experimentFlag
+        ? [
+            experimentPromptLine({
+              flag: input.experimentFlag,
+              value: input.experimentValue ?? null,
+              provider: input.experimentProvider ?? null,
+            }),
+          ]
+        : []),
       ...(input.contextPack
         ? [
             '',

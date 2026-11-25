@@ -412,6 +412,15 @@ export interface FactoryWorkflowInput {
   highRiskPaths?: string[];
   /** Budget for this item's risk tier (resolved from `quality.slopBudget`). */
   slopBudget?: SlopBudget;
+  /**
+   * Optional experiment record from the mission plan (change `add-growthbook-experiments`).
+   * When present, its `flag` wins over the derived `<prefix><slug(title)>` id.
+   */
+  experiment?: MissionExperiment | null;
+  /** GrowthBook flag ensured before the loop; carried into every stage and the PR body. */
+  experimentFlag?: string;
+  experimentProvider?: string;
+  experimentValue?: boolean | null;
 }
 
 export type FactoryOutcomeStatus = 'done' | 'escalated' | 'cancelled' | 'blocked';
@@ -700,6 +709,10 @@ export interface StageWorkflowInput {
   highRiskPaths?: string[];
   /** Budget for this stage's risk tier. */
   slopBudget?: SlopBudget;
+  /** Experiment flag and evaluated value carried into the stage prompt. */
+  experimentFlag?: string;
+  experimentProvider?: string;
+  experimentValue?: boolean | null;
 }
 
 export interface StageGateOutcome {

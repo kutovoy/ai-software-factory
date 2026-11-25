@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { GateDecisionRecord, WorkItemEvent } from './types';
-import { decisionTrail, reviewPacket } from './work-items';
+import { decisionTrail, experimentEvidence, reviewPacket } from './work-items';
 
 /**
  * Review-packet derivation (change `harden-factory-quality`). The API projects the raw
@@ -197,5 +197,106 @@ describe('decisionTrail', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.kind).toBe('merge');
     expect(rows[0]?.at).toBe('2026-11-07T05:00:00.000Z');
+  });
+});
+
+/**
+ * Experiment evidence (`add-growthbook-experiments`). The console projects only the recorded
+ * `experiment.*` events: no flag, no value and no provider when the log carries none.
+ */
+describe('experimentEvidence', () => {
+  test('returns null when the item has no experiment events', () => {
+    expect(experimentEvidence([event(1, {}, 'stage.changed')])).toBeNull();
+  });
+
+  test('reads the created and evaluated flag exactly as recorded', () => {
+    const result = experimentEvidence([
+      event(
+        1,
+        {
+          provider: 'growthbook',
+          flag: 'hello_nextjs_docs',
+          apiHost: 'http://growthbook:3100',
+          project: 'factory',
+          environment: 'production',
+          created: true,
+          cleanupDueAt: '2026-12-02T00:00:00.000Z',
+        },
+        'experiment.flag_created',
+      ),
+      event(
+        2,
+        { provider: 'growthbook', flag: 'hello_nextjs_docs', value: true, enabled: true, environment: 'production' },
+        'experiment.flag_evaluated',
+      ),
+    ]);
+    expect(result).toEqual({
+      provider: 'growthbook',
+      flag: 'hello_nextjs_docs',
+      environment: 'production',
+      apiHost: 'http://growthbook:3100',
+      project: 'factory',
+      created: true,
+      cleanupDueAt: '2026-12-02T00:00:00.000Z',
+      value: true,
+      enabled: true,
+      failure: null,
+      at: '2026-11-07T00:00:00.000Z',
+    });
+  });
+
+  test('records a reused flag as created: false', () => {
+    const result = experimentEvidence([
+      event(1, { provider: 'growthbook', flag: 'hello_nextjs_docs', created: false }, 'experiment.flag_created'),
+    ]);
+    expect(result?.created).toBe(false);
+    expect(result?.value).toBeNull();
+  });
+
+  test('a failure shows the reason and never a value', () => {
+    const result = experimentEvidence([
+      event(1, { provider: 'growthbook', flag: 'hello_nextjs_docs', created: true }, 'experiment.flag_created'),
+      event(
+        2,
+        { provider: 'growthbook', flag: 'hello_nextjs_docs', reason: 'secret_unresolved', message: 'GROWTHBOOK_API_KEY is not set', secret: 'GROWTHBOOK_API_KEY' },
+        'experiment.failed',
+      ),
+    ]);
+    expect(result?.failure).toEqual({
+      reason: 'secret_unresolved',
+      message: 'GROWTHBOOK_API_KEY is not set',
+      secret: 'GROWTHBOOK_API_KEY',
+      at: '2026-11-07T00:00:00.000Z',
+    });
+    expect(result?.value).toBeNull();
+    expect(result?.enabled).toBeNull();
+    expect(result?.flag).toBe('hello_nextjs_docs');
+  });
+
+  test('a failure with no flag does not invent one', () => {
+    const result = experimentEvidence([
+      event(1, { provider: 'growthbook', reason: 'provider_unreachable' }, 'experiment.failed'),
+    ]);
+    expect(result?.flag).toBeNull();
+    expect(result?.value).toBeNull();
+    expect(result?.failure?.reason).toBe('provider_unreachable');
+  });
+
+  test('the newest outcome wins: a later success supersedes an older failure', () => {
+    const result = experimentEvidence([
+      event(1, { provider: 'growthbook', reason: 'provider_unreachable' }, 'experiment.failed'),
+      event(2, { provider: 'growthbook', flag: 'hello_nextjs_docs', value: true, enabled: true }, 'experiment.flag_evaluated'),
+    ]);
+    expect(result?.failure).toBeNull();
+    expect(result?.value).toBe(true);
+  });
+
+  test('a later failure suppresses a stale evaluated value', () => {
+    const result = experimentEvidence([
+      event(1, { provider: 'growthbook', flag: 'hello_nextjs_docs', value: true, enabled: true }, 'experiment.flag_evaluated'),
+      event(2, { provider: 'growthbook', flag: 'hello_nextjs_docs', reason: 'provider_unreachable' }, 'experiment.failed'),
+    ]);
+    expect(result?.value).toBeNull();
+    expect(result?.failure?.reason).toBe('provider_unreachable');
   });
 });

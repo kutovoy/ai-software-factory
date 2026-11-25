@@ -9,6 +9,7 @@ import {
   startChild,
 } from '@temporalio/workflow';
 import type * as activities from '../activities';
+import { experimentPrBodyLine } from '../experiments/summary';
 import { selectStageRunner } from '../stage-runner';
 import type {
   AutonomyPausedSignal,
@@ -243,6 +244,36 @@ export async function FactoryWorkflow(
     }
   }
 
+  /* ---------------------------------------------------------- experiment */
+
+  // GrowthBook flag lifecycle (change `add-growthbook-experiments`): ensured once before the
+  // loop, then carried into every stage prompt and the pull-request body. The activity records
+  // its own evidence (`experiment.flag_created` / `_evaluated` / `experiment.failed`) and
+  // returns null on failure, so the loop never depends on the provider being reachable.
+  let experimentFlag = input.experimentFlag ?? null;
+  let experimentProvider = input.experimentProvider ?? null;
+  let experimentValue = input.experimentValue ?? null;
+  let experimentEnvironment: string | null = null;
+
+  try {
+    const experiment = await foreman.ensureExperimentFlagActivity({
+      workItemId: input.workItemId,
+      factory: input.factory,
+      factoryRoot: input.factoryRoot,
+      title: input.title,
+      experiment: input.experiment ?? null,
+    });
+    if (experiment) {
+      experimentFlag = experiment.flag;
+      experimentProvider = experiment.provider;
+      experimentValue = experiment.value;
+      experimentEnvironment = experiment.environment;
+    }
+  } catch (error) {
+    if (isCancellation(error)) throw error;
+    // The activity records `experiment.failed`; keep the loop running without a flag.
+  }
+
   /* ------------------------------------------------------------- the loop */
 
   while (stageIndex < order.length) {
@@ -364,6 +395,13 @@ export async function FactoryWorkflow(
       ...(input.leverage ? { leverage: input.leverage } : {}),
       ...(input.highRiskPaths ? { highRiskPaths: input.highRiskPaths } : {}),
       ...(input.slopBudget ? { slopBudget: input.slopBudget } : {}),
+      ...(experimentFlag
+        ? {
+            experimentFlag,
+            ...(experimentProvider ? { experimentProvider } : {}),
+            experimentValue,
+          }
+        : {}),
       ...(input.budget?.maxCostUsdPerStage !== undefined
         ? { maxCostUsd: input.budget.maxCostUsdPerStage }
         : input.budget?.maxCostUsdPerRun !== undefined
@@ -527,6 +565,12 @@ export async function FactoryWorkflow(
             `Plan: ${input.planRef ?? 'none'}\n` +
             `Risk: ${input.riskTier ?? 'low'}\n` +
             `Context pack: ${input.contextPackRef ?? 'none'}\n` +
+            `${experimentPrBodyLine({
+              flag: experimentFlag,
+              value: experimentValue,
+              provider: experimentProvider,
+              environment: experimentEnvironment,
+            })}\n` +
             `Review packet: workItem:${input.workItemId}#review-packet\n` +
             `Definition commit: ${input.definitionCommit}\n\n` +
             `Implements the approved scope.`,

@@ -110,6 +110,70 @@ services:
       retries: 40
       start_period: 20s
 
+  # Experiment/flag provider (spec `experiments`, ADR-056). GrowthBook is open source and
+  # self-hosted here like the forge: a front-end (3000) and an API (3100) with its own
+  # MongoDB. GrowthBook does not support subpath hosting, so both ports are published on
+  # localhost and the console menu links to the front-end directly. Cookies work because
+  # app and API share the `localhost` site (different ports).
+  growthbook-db:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: growthbook
+      MONGO_INITDB_ROOT_PASSWORD: ${GROWTHBOOK_MONGO_PASSWORD:-growthbook}
+    volumes:
+      - growthbook-mongo:/data/db
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'mongosh',
+          '--quiet',
+          '--eval',
+          "db.adminCommand('ping').ok",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+
+  growthbook:
+    image: growthbook/growthbook:5.2.0
+    environment:
+      MONGODB_URI: mongodb://growthbook:${GROWTHBOOK_MONGO_PASSWORD:-growthbook}@growthbook-db:27017/growthbook?authSource=admin
+      # Public origins the browser uses; the factory calls the API on the compose network
+      # at http://growthbook:3100 (GROWTHBOOK_API_HOST).
+      APP_ORIGIN: ${GROWTHBOOK_APP_ORIGIN:-http://localhost:3100}
+      API_HOST: ${GROWTHBOOK_API_ORIGIN:-http://localhost:3101}
+      NODE_ENV: production
+      JWT_SECRET: ${GROWTHBOOK_JWT_SECRET:-local-growthbook-jwt-secret-change-me}
+      ENCRYPTION_KEY: ${GROWTHBOOK_ENCRYPTION_KEY:-local-growthbook-encryption-key-change-me}
+      DISABLE_TELEMETRY: 'true'
+      UPLOAD_METHOD: local
+      # The console is the only intended reader of the flag UI in local dev.
+      API_RATE_LIMIT_MAX: ${GROWTHBOOK_API_RATE_LIMIT_MAX:-120}
+    ports:
+      # Front-end and API must be unique ports on the same domain (GrowthBook requirement).
+      - '3100:3000'
+      - '3101:3100'
+    volumes:
+      - growthbook-uploads:/usr/local/src/app/packages/back-end/uploads
+    depends_on:
+      growthbook-db:
+        condition: service_healthy
+    healthcheck:
+      # The image is distroless (no shell/curl); node is on PATH.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3100/healthcheck').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
   # S3-compatible artifact store (ADR-047). LOCAL DEVELOPMENT ONLY: the published S3 and
   # console ports are for inspecting objects from the host; production deployments must put
   # RustFS behind TLS and set S3_ENDPOINT to an endpoint runner hosts can reach.
@@ -171,6 +235,14 @@ services:
       REPO_ROOT: /repo
       RUNS_DIR: /app/runs
       DEFAULT_FACTORY: ${DEFAULT_FACTORY:-example}
+      # Experiment provider (spec `experiments`, ADR-056). Values come from the bootstrap
+      # script's `.env`; the API resolves secret *names* from the registry/environment.
+      GROWTHBOOK_API_HOST: ${GROWTHBOOK_API_HOST:-http://growthbook:3100}
+      GROWTHBOOK_API_KEY: ${GROWTHBOOK_API_KEY:-}
+      GROWTHBOOK_SDK_KEY: ${GROWTHBOOK_SDK_KEY:-}
+      GROWTHBOOK_PROJECT: ${GROWTHBOOK_PROJECT:-}
+      GROWTHBOOK_ENVIRONMENT: ${GROWTHBOOK_ENVIRONMENT:-production}
+      GROWTHBOOK_OWNER: ${GROWTHBOOK_OWNER:-admin@factory.local}
       # Model references (ADR-028): definitions declare env:FACTORY_* and these values
       # decide which model the operator's provider serves. Never hardcoded in git.
       FACTORY_MODEL: ${FACTORY_MODEL:-best_llm}
@@ -321,6 +393,10 @@ services:
       FORGEJO_URL: ${FORGEJO_URL:-http://forgejo:3000}
       FORGEJO_ADMIN_USER: ${FORGEJO_ADMIN_USER:-factory}
       FORGEJO_ENABLED: ${FORGEJO_ENABLED:-1}
+      # GrowthBook lives on its own localhost ports (no subpath support); the menu links to
+      # the front-end. `GROWTHBOOK_ENABLED=0` hides the External toolkit entry.
+      GROWTHBOOK_ENABLED: ${GROWTHBOOK_ENABLED:-1}
+      GROWTHBOOK_PUBLIC_URL: ${GROWTHBOOK_PUBLIC_URL:-http://localhost:3100}
       # Console auth (change `add-console-auth`): the console redirects unauthenticated
       # visitors to /login and forwards the `factory_session` cookie. LOCAL DEV ONLY —
       # the bootstrap credentials live in the api service above.
@@ -358,6 +434,14 @@ services:
       REPO_ROOT: /repo
       RUNS_DIR: /app/runs
       PROXY_PUBLIC_URL: ${PROXY_PUBLIC_URL:-http://host.docker.internal:8080/v1}
+      # Experiment provider (spec `experiments`, ADR-056); the worker calls GrowthBook on
+      # the compose network and resolves the secret names from its environment.
+      GROWTHBOOK_API_HOST: ${GROWTHBOOK_API_HOST:-http://growthbook:3100}
+      GROWTHBOOK_API_KEY: ${GROWTHBOOK_API_KEY:-}
+      GROWTHBOOK_SDK_KEY: ${GROWTHBOOK_SDK_KEY:-}
+      GROWTHBOOK_PROJECT: ${GROWTHBOOK_PROJECT:-}
+      GROWTHBOOK_ENVIRONMENT: ${GROWTHBOOK_ENVIRONMENT:-production}
+      GROWTHBOOK_OWNER: ${GROWTHBOOK_OWNER:-admin@factory.local}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-http://127.0.0.1:8080/internal/stub-model/v1}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-sk-provider-secret}
       RUNNER_BACKEND: ${RUNNER_BACKEND:-docker}
@@ -492,6 +576,8 @@ volumes:
   forgejo-data:
   rustfs-data:
   rustfs-logs:
+  growthbook-mongo:
+  growthbook-uploads:
 
 networks:
   # Sandboxes only. Kept off the default network so a run cannot reach Postgres, Temporal

@@ -11,7 +11,17 @@ Public-release prep: `README.md`, `LICENSE` (MIT, © Nick Kutovyy), `NOTICE` (at
 
 ## Compaction handoff (read this first)
 
-The anti-slop workstream is **implemented** on `feat/anti-slop-quality-loop`:
+The GrowthBook experiments change is **implemented** on `feat/anti-slop-quality-loop` (OpenSpec
+`2026-11-25-add-growthbook-experiments`, ADR-056): self-hosted GrowthBook in compose with an idempotent
+bootstrap, a real flag lifecycle before the loop (`experiment.flag_created` / `_evaluated` / `experiment.failed`),
+the flag in the stage prompt and PR body, a work-item experiment card, and an **External toolkit** menu group for
+Forgejo + GrowthBook. `bun run ci` 1066 pass / 193 skip; full Playwright 67/67; smoke passed (GrowthBook health +
+API); the `hello-nextjs` cycle reached `done` (PR #38) with flag
+`hello_nextjs_build_the_hello-world_next.js_site` created and evaluated `true` in `production`, and the PR body
+carrying the experiment line. The fresh hello-nextjs factory is `fac_01M89T46XCV46ST2Y2QCESJK6N`.
+GrowthBook UI: http://localhost:3100 (API http://localhost:3101); bootstrap writes the keys to `.env` only.
+
+The anti-slop workstream is also **implemented** on the same branch:
 - P0 (OpenSpec `2026-11-25-add-anti-slop-budgets-and-proof`, ADR-053): risk-tiered slop budgets with stop conditions,
   proof artifacts, review packet v2, deterministic context packs, plan depth/expected pain/leverage and
   `show-me`/`anti-slop` skills.

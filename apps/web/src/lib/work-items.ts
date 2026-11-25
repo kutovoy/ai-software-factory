@@ -240,6 +240,113 @@ export function checksRecorded(events: WorkItemEvent[]): ChecksView | null {
   };
 }
 
+export interface ExperimentFailureView {
+  reason: string;
+  message: string | null;
+  /** Secret *name* the provider needed, never its value. */
+  secret: string | null;
+  at: string | null;
+}
+
+/**
+ * Recorded experiment evidence for a work item (`factory-loop` spec: flag lifecycle).
+ * Built only from `experiment.flag_created`, `experiment.flag_evaluated` and
+ * `experiment.failed`; absent events leave fields null instead of inventing a flag or a value.
+ */
+export interface ExperimentEvidenceView {
+  provider: string | null;
+  flag: string | null;
+  environment: string | null;
+  apiHost: string | null;
+  project: string | null;
+  /** `true` when the loop created the flag, `false` when it reused one; null when unrecorded. */
+  created: boolean | null;
+  cleanupDueAt: string | null;
+  /** The evaluated boolean, exactly as recorded; null when nothing was evaluated. */
+  value: boolean | null;
+  enabled: boolean | null;
+  failure: ExperimentFailureView | null;
+  at: string | null;
+}
+
+const EXPERIMENT_EVENT_TYPES = [
+  'experiment.flag_created',
+  'experiment.flag_evaluated',
+  'experiment.failed',
+] as const;
+
+/**
+ * Newest experiment outcome for this item, or null when it carries no experiment events.
+ * `events` arrives oldest → newest (the API orders by event id), so the newest event decides
+ * what the card reports: a failure after an evaluation hides the stale value rather than
+ * pairing a failure with a success.
+ */
+export function experimentEvidence(events: WorkItemEvent[]): ExperimentEvidenceView | null {
+  const relevant = events.filter((event) =>
+    (EXPERIMENT_EVENT_TYPES as readonly string[]).includes(event.type),
+  );
+  if (relevant.length === 0) return null;
+
+  const newest = relevant[relevant.length - 1];
+  if (!newest) return null;
+  const newestIsFailure = newest.type === 'experiment.failed';
+  const createdEvent = [...relevant].reverse().find((event) => event.type === 'experiment.flag_created');
+  const evaluatedEvent = [...relevant]
+    .reverse()
+    .find((event) => event.type === 'experiment.flag_evaluated');
+  const failedEvent = [...relevant].reverse().find((event) => event.type === 'experiment.failed');
+
+  const provider =
+    stringOf(newest.payload.provider) ||
+    stringOf(createdEvent?.payload.provider) ||
+    stringOf(evaluatedEvent?.payload.provider) ||
+    stringOf(failedEvent?.payload.provider) ||
+    null;
+
+  const created =
+    createdEvent && typeof createdEvent.payload.created === 'boolean'
+      ? createdEvent.payload.created
+      : null;
+
+  const evaluatedValue =
+    !newestIsFailure && evaluatedEvent && typeof evaluatedEvent.payload.value === 'boolean'
+      ? evaluatedEvent.payload.value
+      : null;
+  const evaluatedEnabled =
+    !newestIsFailure && evaluatedEvent && typeof evaluatedEvent.payload.enabled === 'boolean'
+      ? evaluatedEvent.payload.enabled
+      : null;
+
+  return {
+    provider,
+    flag:
+      stringOf(createdEvent?.payload.flag) ||
+      stringOf(evaluatedEvent?.payload.flag) ||
+      stringOf(failedEvent?.payload.flag) ||
+      null,
+    environment:
+      stringOf(createdEvent?.payload.environment) ||
+      stringOf(evaluatedEvent?.payload.environment) ||
+      null,
+    apiHost: stringOf(createdEvent?.payload.apiHost) || null,
+    project: stringOf(createdEvent?.payload.project) || null,
+    created,
+    cleanupDueAt: stringOf(createdEvent?.payload.cleanupDueAt) || null,
+    value: evaluatedValue,
+    enabled: evaluatedEnabled,
+    failure:
+      newestIsFailure && failedEvent
+        ? {
+            reason: stringOf(failedEvent.payload.reason) || 'unknown',
+            message: stringOf(failedEvent.payload.message) || null,
+            secret: stringOf(failedEvent.payload.secret) || null,
+            at: failedEvent.createdAt,
+          }
+        : null,
+    at: newest.createdAt,
+  };
+}
+
 /**
  * Newest deterministic review packet (`review.packet`) for this item, or null. The payload is
  * validated defensively: a packet without a valid risk tier is treated as absent rather than

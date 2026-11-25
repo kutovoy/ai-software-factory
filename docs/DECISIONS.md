@@ -1194,3 +1194,25 @@ harness-dependent capability and is not exposed as a no-op flag.
 latency. Low-risk work keeps cheap routing. Standards counts are deterministic file/path heuristics; a repo
 can tune the caps. `requireMigrationForSchemaChange` is recorded for a future enforcement step, not enforced
 yet. Code mode remains a roadmap item rather than a misleading toggle.
+
+## ADR-056 — Self-hosted GrowthBook for experiment flags
+
+**Status:** accepted (2026-11-25, implemented in `2026-11-25-add-growthbook-experiments`).
+**Context:** mission plans could declare an experiment, but the factory never created a flag or proved the change
+was behind one. The block was metadata, not a rollout control. The factory needs a provider it can run itself,
+with a small operational footprint, and a flag lifecycle that fits the loop: create before implement, evaluate,
+carry into the PR, clean up later.
+**Decision:** (1) GrowthBook is the first real experiment provider, self-hosted in compose (front-end `:3100`,
+API `:3101`, MongoDB) next to the forge. (2) An idempotent bootstrap provisions the admin, org, admin API key,
+project, `production` environment, `nodejs` SDK connection and the secret names; values live in `.env` only.
+(3) A factory declaring `experiments.provider: growthbook` gets a deterministic boolean flag
+(`<flagPrefix><slug(title)>`, ISO timestamps stripped) ensured before the loop and evaluated through the SDK
+payload, with `experiment.flag_created` / `_evaluated` / `experiment.failed` events. (4) The flag and value are
+carried into the stage prompt and the PR body; work-item detail shows an experiment card linking to GrowthBook.
+(5) Forgejo and GrowthBook share an **External toolkit** menu group; GrowthBook opens on its own localhost
+origin because it does not support subpath hosting.
+**Consequences:** the factory can prove a change is flag-gated and a reviewer can see the rollout control without
+leaving the PR. GrowthBook adds a MongoDB and two ports to local dev; it is local-development infrastructure and
+must be hardened before exposure. Provider failures are recorded honestly (`experiment.failed`) and never block
+the loop or fabricate a value. Cleanup enforcement is recorded (`cleanupDueAt`) but not yet a gate; that remains
+the follow-up. Adding another provider means implementing the same two-call interface, not changing the loop.

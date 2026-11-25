@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   EXPERIMENT_PROVIDERS,
+  experimentFlagId,
   experimentsConfigSchema,
   factorySchema,
   missionExperimentSchema,
@@ -8,6 +9,7 @@ import {
   newMissionFeatureId,
   newMissionId,
   newMissionMilestoneId,
+  resolveExperimentsConfig,
   validateMissionPlan,
   type MissionPlan,
 } from '../src/index';
@@ -85,7 +87,47 @@ function plan(overrides: Partial<MissionPlan> = {}): MissionPlan {
 
 describe('experiments config', () => {
   it('exposes the supported providers', () => {
-    expect(EXPERIMENT_PROVIDERS).toEqual(['posthog', 'statsig', 'launchdarkly', 'generic']);
+    expect(EXPERIMENT_PROVIDERS).toEqual([
+      'posthog',
+      'statsig',
+      'launchdarkly',
+      'generic',
+      'growthbook',
+    ]);
+  });
+
+  it('accepts a GrowthBook block with API/SDK secret names and overrides', () => {
+    const parsed = experimentsConfigSchema.parse({
+      provider: 'growthbook',
+      apiKeySecret: 'GROWTHBOOK_API_KEY',
+      projectKeySecret: 'GROWTHBOOK_SDK_KEY',
+      apiHost: 'http://growthbook:3100',
+      project: 'factory',
+      environment: 'production',
+      owner: 'admin@factory.local',
+      flagPrefix: 'hello_nextjs_',
+    });
+    expect(parsed.provider).toBe('growthbook');
+    expect(parsed.apiKeySecret).toBe('GROWTHBOOK_API_KEY');
+    expect(parsed.projectKeySecret).toBe('GROWTHBOOK_SDK_KEY');
+    expect(parsed.apiHost).toBe('http://growthbook:3100');
+    expect(parsed.project).toBe('factory');
+    expect(parsed.environment).toBe('production');
+    expect(parsed.owner).toBe('admin@factory.local');
+    expect(parsed.flagPrefix).toBe('hello_nextjs_');
+    expect(parsed.requireCleanup).toBe(true);
+  });
+
+  it('rejects inline keys, bad hosts and unknown fields on a GrowthBook block', () => {
+    expect(
+      experimentsConfigSchema.safeParse({ provider: 'growthbook', apiKey: 'secret_inline' }).success,
+    ).toBe(false);
+    expect(
+      experimentsConfigSchema.safeParse({ provider: 'growthbook', apiHost: 'not a url' }).success,
+    ).toBe(false);
+    expect(
+      experimentsConfigSchema.safeParse({ provider: 'growthbook', sdkKey: 'inline' }).success,
+    ).toBe(false);
   });
 
   it('defaults the flag prefix and cleanup requirement', () => {
@@ -135,6 +177,123 @@ describe('experiments config', () => {
     expect(factorySchema.safeParse(factory({ experiments: { provider: 'nope' } })).success).toBe(
       false,
     );
+  });
+
+  it('accepts a GrowthBook factory and keeps old definitions valid', () => {
+    expect(factorySchema.safeParse(factory()).success).toBe(true);
+    const parsed = factorySchema.safeParse(
+      factory({
+        experiments: {
+          provider: 'growthbook',
+          apiKeySecret: 'GROWTHBOOK_API_KEY',
+          projectKeySecret: 'GROWTHBOOK_SDK_KEY',
+          flagPrefix: 'hello_nextjs_',
+          requireCleanup: true,
+        },
+      }),
+    );
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.experiments?.provider).toBe('growthbook');
+      expect(parsed.data.experiments?.apiKeySecret).toBe('GROWTHBOOK_API_KEY');
+      expect(parsed.data.experiments?.environment).toBeUndefined();
+    }
+  });
+});
+
+describe('resolveExperimentsConfig', () => {
+  it('returns null when absent or invalid', () => {
+    expect(resolveExperimentsConfig(undefined)).toBeNull();
+    expect(resolveExperimentsConfig(null)).toBeNull();
+    expect(resolveExperimentsConfig({ provider: 'split' })).toBeNull();
+    expect(resolveExperimentsConfig({ provider: 'growthbook', apiKey: 'inline' })).toBeNull();
+  });
+
+  it('applies safe defaults for a minimal GrowthBook block', () => {
+    expect(resolveExperimentsConfig({ provider: 'growthbook' })).toEqual({
+      provider: 'growthbook',
+      apiHost: null,
+      apiKeySecret: null,
+      projectKeySecret: null,
+      project: null,
+      environment: 'production',
+      owner: null,
+      flagPrefix: 'factory_',
+      requireCleanup: true,
+    });
+  });
+
+  it('keeps declared overrides and strips a trailing host slash', () => {
+    expect(
+      resolveExperimentsConfig({
+        provider: 'growthbook',
+        apiHost: 'http://growthbook:3100/',
+        apiKeySecret: 'GB_KEY',
+        projectKeySecret: 'GB_SDK',
+        project: 'factory',
+        environment: 'staging',
+        owner: 'ops@factory.local',
+        flagPrefix: 'demo_',
+        requireCleanup: false,
+      }),
+    ).toEqual({
+      provider: 'growthbook',
+      apiHost: 'http://growthbook:3100',
+      apiKeySecret: 'GB_KEY',
+      projectKeySecret: 'GB_SDK',
+      project: 'factory',
+      environment: 'staging',
+      owner: 'ops@factory.local',
+      flagPrefix: 'demo_',
+      requireCleanup: false,
+    });
+  });
+});
+
+describe('experimentFlagId', () => {
+  it('prefixes a slug derived from the title', () => {
+    expect(experimentFlagId('factory_', 'Checkout v2')).toBe('factory_checkout_v2');
+    expect(experimentFlagId('hello_nextjs_', 'Hello Next.js')).toBe('hello_nextjs_hello_next.js');
+  });
+
+  it('sanitizes punctuation, keeps the allowed alphabet and collapses repeats', () => {
+    expect(experimentFlagId('factory_', 'Checkout v2: cart|flow!')).toBe(
+      'factory_checkout_v2:_cart|flow',
+    );
+    expect(experimentFlagId('factory_', 'a___b   c')).toBe('factory_a_b_c');
+    expect(experimentFlagId('factory_', '  leading and trailing  ')).toBe(
+      'factory_leading_and_trailing',
+    );
+  });
+
+  it('drops ISO timestamps so a rerun of the same title reuses the flag', () => {
+    expect(
+      experimentFlagId('hello_nextjs_', 'Build the site (2026-11-25T16:37:52.794Z)'),
+    ).toBe('hello_nextjs_build_the_site');
+    expect(
+      experimentFlagId('factory_', '2026-11-25 16:37:52 checkout v2'),
+    ).toBe('factory_checkout_v2');
+  });
+
+  it('caps the slug at 40 characters', () => {
+    const id = experimentFlagId('factory_', 'a'.repeat(120));
+    expect(id).toBe(`factory_${'a'.repeat(40)}`);
+    expect(id.length).toBe('factory_'.length + 40);
+  });
+
+  it('guarantees a non-empty valid id for unicode, empty and odd prefixes', () => {
+    expect(experimentFlagId('factory_', 'Привет мир')).toBe('factory_experiment');
+    expect(experimentFlagId('factory_', '')).toBe('factory_experiment');
+    expect(experimentFlagId('', '')).toBe('experiment');
+    expect(experimentFlagId('Bad Prefix!', 'Feature')).toBe('bad_prefix_feature');
+    for (const id of [
+      experimentFlagId('factory_', 'Привет мир'),
+      experimentFlagId('', ''),
+      experimentFlagId('factory_', 'a'.repeat(120)),
+    ]) {
+      expect(id).toMatch(/^[a-zA-Z0-9_.:|-]+$/);
+      expect(id.length).toBeGreaterThan(0);
+    }
   });
 });
 

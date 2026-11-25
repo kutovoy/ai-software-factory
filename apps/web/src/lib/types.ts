@@ -226,9 +226,19 @@ export interface FactoryManifest {
 
 /** `factory.yaml` › `experiments` as declared. Absent means "not configured". */
 export interface ExperimentsConfigWire {
-  provider: 'posthog' | 'statsig' | 'launchdarkly' | 'generic';
-  /** Secret name holding the project key; never the value. */
+  provider: 'posthog' | 'statsig' | 'launchdarkly' | 'generic' | 'growthbook';
+  /** Secret name holding the provider API key; never the value (`add-growthbook-experiments`). */
+  apiKeySecret?: string;
+  /** Secret name holding the project/SDK key; never the value. */
   projectKeySecret?: string;
+  /** Provider API host override; falls back to environment configuration. */
+  apiHost?: string;
+  /** Provider project override. */
+  project?: string;
+  /** Provider environment override (e.g. `production`). */
+  environment?: string;
+  /** Owner recorded when the provider requires one (GrowthBook system keys). */
+  owner?: string;
   /** Prefix applied to every flag the factory creates (defaults to `factory_`). */
   flagPrefix?: string;
   requireCleanup?: boolean;

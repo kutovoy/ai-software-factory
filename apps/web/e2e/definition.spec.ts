@@ -135,3 +135,26 @@ test('gates page keeps a lights-on factory explicit about human touchpoints', as
   await expect(page.getByTestId('gates-comprehension-modules-without-touch')).toBeVisible();
   await expect(page.getByTestId('gates-comprehension-coverage')).toContainText('%');
 });
+
+/**
+ * `web-console` spec: "External toolkit menu". Forgejo and GrowthBook are grouped in the
+ * left rail instead of a single forge link. GrowthBook cannot be served under a subpath, so
+ * its entry opens the published front-end in a new tab rather than a proxied console route.
+ */
+test('the External toolkit group links to Forgejo and GrowthBook', async ({ page }) => {
+  await page.goto(await factoryPage(page.request, 'example', 'definition'));
+
+  const toolkit = page.getByTestId('nav-toolkit');
+  await expect(toolkit).toBeVisible();
+  await expect(toolkit).toHaveText('External toolkit');
+
+  const forgejo = page.getByTestId('nav-forgejo');
+  await expect(forgejo).toBeVisible();
+  await expect(forgejo).toHaveAttribute('href', '/extras/forgejo/');
+  await expect(forgejo).toHaveAttribute('target', '_blank');
+
+  const growthbook = page.getByTestId('nav-growthbook');
+  await expect(growthbook).toBeVisible();
+  await expect(growthbook).toHaveAttribute('href', 'http://localhost:3100');
+  await expect(growthbook).toHaveAttribute('target', '_blank');
+});

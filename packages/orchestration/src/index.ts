@@ -50,3 +50,6 @@ export * from './activities/automation';
 export * from './activities/mcp';
 export * from './activities/mission';
 export * from './activities/runner';
+export * from './activities/experiments';
+export * from './experiments/growthbook';
+export * from './experiments/summary';

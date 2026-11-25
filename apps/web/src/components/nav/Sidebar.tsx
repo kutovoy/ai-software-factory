@@ -33,6 +33,8 @@ export function Sidebar({
   factories,
   initialFactory = null,
   forgejoEnabled = false,
+  growthbookEnabled = false,
+  growthbookUrl = 'http://localhost:3100',
   user = null,
   authRequired = false,
   sessionUnavailable = false,
@@ -40,8 +42,12 @@ export function Sidebar({
   factories: FactoryListItem[];
   /** Value of the `factory` cookie (a factory id), resolved by the root layout. */
   initialFactory?: string | null;
-  /** Local Forgejo is enabled (spec `forge`); the menu links to it in the factory group. */
+  /** Local Forgejo is enabled (spec `forge`); the menu links to it in the External toolkit group. */
   forgejoEnabled?: boolean;
+  /** GrowthBook is enabled (`GROWTHBOOK_ENABLED`); links to it in the External toolkit group. */
+  growthbookEnabled?: boolean;
+  /** Public GrowthBook front-end origin (`GROWTHBOOK_PUBLIC_URL`); opened in a new tab. */
+  growthbookUrl?: string;
   /** Signed-in user resolved by the root layout (`null` when auth is off). */
   user?: UserWire | null;
   /** `AUTH_REQUIRED=1`: show the account/sign-out block instead of the local-user label. */
@@ -116,6 +122,11 @@ export function Sidebar({
     }`;
 
   const labelClass = collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate';
+
+  // External toolkit membership: Forgejo hosts the selected factory's PRs, so it needs a
+  // factory; GrowthBook is one instance for every factory.
+  const showForgejo = forgejoEnabled && Boolean(activeFactoryId);
+  const showGrowthbook = growthbookEnabled;
 
   /**
    * Bounded, pinned column (`web-console` spec: "Pinned sidebar footer"): the sidebar is
@@ -313,24 +324,68 @@ export function Sidebar({
               </li>
             );
           })}
-          {forgejoEnabled && activeFactoryId ? (
-            <li>
-              <a
-                href="/extras/forgejo/"
-                target="_blank"
-                rel="noreferrer"
-                data-testid="nav-forgejo"
-                title={collapsed ? 'Forgejo' : undefined}
-                className={navItemClass(false)}
-              >
-                <span className={labelClass}>Forgejo</span>
-                <span className="text-slate-600" aria-hidden="true">
-                  ↗
-                </span>
-              </a>
-            </li>
-          ) : null}
         </ul>
+
+        {/*
+         * External tools are not pages of this console, so they sit under their own group
+         * (`web-console` spec: "External toolkit menu"). Forgejo stays factory-scoped (it
+         * hosts the factory's PRs); GrowthBook is instance-wide. The group and its header
+         * disappear when neither tool renders.
+         */}
+        {showForgejo || showGrowthbook ? (
+          <>
+            {!collapsed ? (
+              <p
+                data-testid="nav-toolkit"
+                className="mt-4 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500"
+              >
+                External toolkit
+              </p>
+            ) : null}
+            <ul className="space-y-0.5">
+              {showForgejo ? (
+                <li>
+                  <a
+                    href="/extras/forgejo/"
+                    target="_blank"
+                    rel="noreferrer"
+                    data-testid="nav-forgejo"
+                    title={collapsed ? 'Forgejo' : undefined}
+                    className={navItemClass(false)}
+                  >
+                    <NavIcon name="file" className="h-4 w-4 shrink-0 opacity-80" />
+                    <span className={labelClass}>Forgejo</span>
+                    {!collapsed ? (
+                      <span className="text-slate-600" aria-hidden="true">
+                        ↗
+                      </span>
+                    ) : null}
+                  </a>
+                </li>
+              ) : null}
+              {showGrowthbook ? (
+                <li>
+                  <a
+                    href={growthbookUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-testid="nav-growthbook"
+                    title={collapsed ? 'GrowthBook' : undefined}
+                    className={navItemClass(false)}
+                  >
+                    <NavIcon name="trend" className="h-4 w-4 shrink-0 opacity-80" />
+                    <span className={labelClass}>GrowthBook</span>
+                    {!collapsed ? (
+                      <span className="text-slate-600" aria-hidden="true">
+                        ↗
+                      </span>
+                    ) : null}
+                  </a>
+                </li>
+              ) : null}
+            </ul>
+          </>
+        ) : null}
       </div>
 
       <div className={`shrink-0 border-t border-slate-800 ${collapsed ? 'px-2 py-3' : 'px-3 py-3'}`}>

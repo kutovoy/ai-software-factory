@@ -231,6 +231,12 @@ export const WORK_ITEM_EVENT_TYPES = [
   'review.explainer',
   /** Deterministic context pack built before implementation and referenced by the packet. */
   'context.pack',
+  /** A provider feature flag was ensured before the loop (change `add-growthbook-experiments`). */
+  'experiment.flag_created',
+  /** The experiment flag was evaluated through the provider SDK payload. */
+  'experiment.flag_evaluated',
+  /** The experiment could not be set up (missing secret or provider error); no flag invented. */
+  'experiment.failed',
 ] as const;
 export type WorkItemEventType = (typeof WORK_ITEM_EVENT_TYPES)[number];
 

@@ -39,6 +39,13 @@ This project is that factory, built to be **self-hosted, inspectable and yours**
 
 Short, dated highlights of user-visible changes. Full detail lives in `docs/STATUS.md`.
 
+- **2026-11-25 — GrowthBook experiments, self-hosted.** Compose now runs GrowthBook next to the forge;
+  `bash scripts/growthbook-bootstrap.sh` provisions its admin, API key, project, SDK connection and secret
+  names. A factory that declares `experiments.provider: growthbook` gets a real boolean flag before the loop,
+  an evaluation through the SDK payload, `experiment.flag_created` / `_evaluated` / `experiment.failed`
+  events, the flag in the stage prompt and PR body, and an experiment card on work-item detail. Forgejo and
+  GrowthBook are grouped under **External toolkit** in the left rail. The `hello-nextjs` cycle asserts the
+  flag exists and evaluates to `true`.
 - **2026-11-25 — Risk-aware routing and standards guard.** High-risk work items are routed to the deep
   inference tier even when the prompt score is lower; low-risk work keeps score-based routing. A
   `quality.standards` block caps public API and schema changes, the review packet records caps vs actual, and
@@ -152,6 +159,15 @@ a golden set. Metrics are derived queries (throughput, cost per PR and per stage
 interactions per PR, cost per accepted change, signal-to-production cycle time, incident MTT and merged-code age),
 with `null` + reason rather than fabricated numbers.
 
+### Experiments
+Factories may declare a self-hosted **GrowthBook** provider (`experiments.provider: growthbook`) with secret
+names for its API and SDK keys. Before the loop the factory ensures a boolean flag exists, enables it in the
+target environment, evaluates it through the SDK payload and records `experiment.flag_created` /
+`experiment.flag_evaluated` / `experiment.failed`. The flag and value are carried into the stage prompt and the
+pull-request body, and work-item detail shows the flag with a link into GrowthBook. A declared provider with an
+unresolvable secret fails honestly instead of inventing a flag. GrowthBook runs as a compose service and is
+linked from the **External toolkit** menu next to Forgejo.
+
 ### Retention and quotas
 Run evidence has a bounded lifecycle: the worker sweeps terminal runs older than a configurable age beyond the
 newest N per factory, removing their rows, `runs/<id>/` directories, RustFS artifact blobs and terminal canary
@@ -206,6 +222,7 @@ The stack ships **Forgejo** at `/extras/forgejo` so PR links resolve. The consol
 user (admin fallback when auth is off), and each user gets a personal organization `u-<username>`; external
 OIDC group→org mappings are reserved for Phase 6c. Git also works over SSH on `localhost:2222` (host keys persist
 in the `forgejo-data` volume), and an optional Caddy mode serves the forge on `:3001` with websocket upgrades.
+Forgejo and GrowthBook share an **External toolkit** group in the left rail.
 
 ### Console
 One event renderer for chat and factory runs, runs and work items with live SSE, an inbox for gates,
@@ -285,6 +302,8 @@ the console. Set `AUTH_REQUIRED=0` to run as the implicit local user.
 | OpenAPI + Swagger UI | http://localhost:3000/help/api |
 | Local forge | http://localhost:3000/extras/forgejo/ |
 | Local forge (SSH) | `ssh://git@localhost:2222/<org>/<repo>.git` |
+| GrowthBook (flags/experiments) | http://localhost:3100 |
+| GrowthBook API | http://localhost:3101/api |
 | Temporal UI | http://localhost:8233 |
 
 Verify without credentials (fake harness + fake forge):
@@ -301,6 +320,18 @@ bash scripts/forgejo-bootstrap.sh
 
 It provisions the admin, an API token (written to `.env` only), and the `acme/hello-nextjs` repository, then
 restarts the API and worker.
+
+Provision the self-hosted experiment provider:
+
+```bash
+bash scripts/growthbook-bootstrap.sh
+```
+
+It creates the GrowthBook admin (default `admin@factory.local` / `factory-growthbook-admin`), an admin API
+key, the project, the `production` environment and a `nodejs` SDK connection, writes the values to `.env`
+only, registers the `GROWTHBOOK_API_KEY` / `GROWTHBOOK_SDK_KEY` secret names, and restarts the API and worker.
+Both scripts are idempotent. GrowthBook is local-development infrastructure: change its credentials and put
+it behind TLS before exposing it.
 
 Git over SSH works out of the box on the published port — clone URLs are
 `ssh://git@localhost:2222/acme/hello-nextjs.git`. No key is seeded: add yours in

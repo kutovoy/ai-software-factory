@@ -835,6 +835,7 @@ export async function createMissionFeatureWorkItemActivity(args: {
     ...(plan.leverage ? { leverage: plan.leverage } : {}),
     highRiskPaths,
     slopBudget,
+    ...(plan.experiment ? { experiment: plan.experiment } : {}),
     autonomy: {
       enabled: autonomy?.enabled ?? false,
       paused: autonomy?.paused ?? false,

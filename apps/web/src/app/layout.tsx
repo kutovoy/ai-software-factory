@@ -82,6 +82,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       ? persisted
       : null;
   const forgejoEnabled = (process.env.FORGEJO_ENABLED ?? '1') !== '0';
+  /**
+   * External toolkit (`web-console` spec: "External toolkit menu"). GrowthBook is enabled by
+   * default and opens in a new tab: unlike Forgejo it cannot be served under a subpath, so the
+   * console links to its published front-end instead of proxying it.
+   */
+  const growthbookEnabled = (process.env.GROWTHBOOK_ENABLED ?? '1') !== '0';
+  const growthbookUrl = process.env.GROWTHBOOK_PUBLIC_URL ?? 'http://localhost:3100';
 
   return (
     <html lang="en">
@@ -92,6 +99,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               factories={factories.factories}
               initialFactory={initialFactory}
               forgejoEnabled={forgejoEnabled}
+              growthbookEnabled={growthbookEnabled}
+              growthbookUrl={growthbookUrl}
               user={session.user}
               authRequired={authOn}
               sessionUnavailable={sessionUnavailable}

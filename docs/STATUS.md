@@ -83,6 +83,20 @@ model planner timed out on the larger high-risk artifact prompt, so that live hi
 deterministic planner; the gate/merge policy is model-independent. Full Playwright is 66/66; `bash
 scripts/smoke.sh` passes.
 
+**GrowthBook experiments — real flag lifecycle — implemented** (2026-11-25, OpenSpec
+`2026-11-25-add-growthbook-experiments`, ADR-056). Compose runs self-hosted GrowthBook (front-end `:3100`, API `:3101`,
+MongoDB) and `scripts/growthbook-bootstrap.sh` provisions the admin, org, admin API key, project, `production`
+environment, `nodejs` SDK connection and the `GROWTHBOOK_API_KEY` / `GROWTHBOOK_SDK_KEY` secret names
+(idempotent; values live in `.env` only). Factories may declare `experiments.provider: growthbook`; before the
+loop the factory ensures a boolean flag, enables it in the environment, evaluates it through the SDK payload
+(with a short retry for cache rebuilds) and records `experiment.flag_created` / `experiment.flag_evaluated` /
+`experiment.failed`. The flag and value go into the stage prompt and PR body; work-item detail shows an
+experiment card with a GrowthBook link. Forgejo and GrowthBook are grouped under **External toolkit** in the
+left rail. Live verification: `bun run ci` 1066 pass / 193 skip; full Playwright 67/67; smoke passed (including
+GrowthBook health + API); the `hello-nextjs` cycle reached `done` (PR #38) with flag
+`hello_nextjs_build_the_hello-world_next.js_site` created and evaluated `true` in `production`, and the PR body
+carrying `Experiment: … = true (growthbook, production)`.
+
 **Anti-slop P2 — risk-aware routing and standards guard — implemented** (2026-11-25, OpenSpec
 `2026-11-25-add-risk-aware-routing-and-standards`, ADR-055). High-risk work is routed to the deep inference tier even when
 the prompt score is lower; low-risk work keeps score-based routing, and the risk tier is threaded through

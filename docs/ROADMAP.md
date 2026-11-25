@@ -117,6 +117,11 @@ expected pain/leverage, and `show-me`/`anti-slop` skills.
 Gates page, PR decision links, work-item decision trail, mission experiment metadata, deterministic
 longitudinal quality evals, and lesson-aware context packs.
 
+**GrowthBook experiments — shipped (2026-11-25, OpenSpec `2026-11-25-add-growthbook-experiments`, ADR-056):**
+self-hosted GrowthBook (compose + idempotent bootstrap), real flag creation/evaluation before the loop,
+`experiment.*` events, flag in the stage prompt and PR body, work-item experiment card, and the **External
+toolkit** menu group. `requireCleanup`/`cleanupAfterDays` are recorded; enforcement remains a follow-up.
+
 **Anti-slop P2 — shipped (2026-11-25, OpenSpec `2026-11-25-add-risk-aware-routing-and-standards`, ADR-055):**
 risk-aware routing (high risk → deep tier), `quality.standards` public API/schema caps with a review-gate stop
 condition and packet/Inbox UI. Gate waits already release the runner sandbox; code mode remains

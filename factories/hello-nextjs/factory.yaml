@@ -9,6 +9,12 @@ budget:
   maxCostUsdPerFactory: 100
   maxCostUsdPerRun: 5
 description: "Builds a minimal hello-world Next.js site in a repository: package.json, App Router layout and page, and a short README."
+experiments:
+  provider: growthbook
+  apiKeySecret: GROWTHBOOK_API_KEY
+  projectKeySecret: GROWTHBOOK_SDK_KEY
+  flagPrefix: hello_nextjs_
+  requireCleanup: true
 gates:
   deploy: agent
   implement: agent
@@ -43,7 +49,7 @@ governance:
         planApproval: human
         review: human
         merge: human
-id: fac_01M893XQW6058BCH0FM9K4R9F5
+id: fac_01M89T46XCV46ST2Y2QCESJK6N
 mcp:
   discovery:
     enabled: true

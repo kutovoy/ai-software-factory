@@ -9,6 +9,8 @@
 #   1b. the web console serves / (200) and renders the full nav + New Chat composer
 #   1c. the local forge (forgejo, spec `forge`) is served by the console: home + healthz +
 #       assets are 200, and every recorded forge PR link resolves through the console
+#   1d. the experiment provider (growthbook, spec `experiments`) is healthy; when an admin
+#       API key is stored in `.env`, the projects listing resolves with it
 #   2. migrations apply (idempotent)
 #   3. POST /chat starts a fake-harness run (no model, no network)
 #   4. GET /runs/:id/events streams >= 3 events including exactly one terminal event
@@ -212,6 +214,50 @@ if [ "$forge_code" = "200" ]; then
   fi
 else
   log "local forge is not running (FORGEJO_ENABLED=0 or not started); skipping the forge checks"
+fi
+
+# ------------------------------------------ 1d. experiment provider (growthbook)
+# GrowthBook is enabled by default (spec `experiments`, ADR-056). The front-end and API
+# health are always checked; when `.env` carries an admin API key, the projects listing
+# proves the stored key still resolves. Values come from the environment or `.env`, never
+# from a definition (ADR-026).
+env_file_get() { sed -n "s/^$1=//p" .env 2>/dev/null | head -1; }
+GB_ENABLED="${GROWTHBOOK_ENABLED:-$(env_file_get GROWTHBOOK_ENABLED)}"
+GB_PUBLIC="${GROWTHBOOK_PUBLIC_URL:-$(env_file_get GROWTHBOOK_PUBLIC_URL)}"
+GB_API_ORIGIN="${GROWTHBOOK_API_ORIGIN:-http://localhost:3101}"
+GB_API_KEY="${GROWTHBOOK_API_KEY:-$(env_file_get GROWTHBOOK_API_KEY)}"
+: "${GB_PUBLIC:=http://localhost:3100}"
+
+if [ "${GB_ENABLED:-1}" != "0" ]; then
+  gb_hint="run: bash scripts/growthbook-bootstrap.sh (or set GROWTHBOOK_ENABLED=0 to opt out)"
+  gb_health=""
+  for _ in $(seq 1 60); do
+    gb_health="$(curl -sS "$GB_API_ORIGIN/healthcheck" || true)"
+    [ "$(printf '%s' "$gb_health" | jget healthy)" = "true" ] && break
+    sleep 2
+  done
+  [ "$(printf '%s' "$gb_health" | jget healthy)" = "true" ] \
+    || fail "the experiment API is not healthy at $GB_API_ORIGIN/healthcheck (${gb_health:-none}); $gb_hint"
+  gb_code="$(curl -sS -o /dev/null -w '%{http_code}' "$GB_PUBLIC/" || true)"
+  [ "$gb_code" = "200" ] \
+    || fail "the experiment front-end is not served at $GB_PUBLIC/ (got ${gb_code:-none}); $gb_hint"
+
+  if [ -n "$GB_API_KEY" ]; then
+    gb_projects="$(curl -sS -H "Authorization: Bearer $GB_API_KEY" "$GB_API_ORIGIN/api/v1/projects" || true)"
+    gb_projects_code="$(curl -sS -o /dev/null -w '%{http_code}' \
+      -H "Authorization: Bearer $GB_API_KEY" "$GB_API_ORIGIN/api/v1/projects" || true)"
+    [ "$gb_projects_code" = "200" ] \
+      || fail "GET /api/v1/projects failed (HTTP ${gb_projects_code:-none}) with the stored GROWTHBOOK_API_KEY; $gb_hint"
+    gb_project_count="$(printf '%s' "$gb_projects" | bun -e '
+      const d = JSON.parse(await Bun.stdin.text());
+      console.log((d.projects ?? []).length);
+    ' || echo 0)"
+    pass "growthbook healthy (front-end + API); GROWTHBOOK_API_KEY resolves $gb_project_count project(s)"
+  else
+    pass "growthbook healthy (front-end + API); no GROWTHBOOK_API_KEY yet — $gb_hint"
+  fi
+else
+  log "experiment provider is off (GROWTHBOOK_ENABLED=0); skipping the growthbook checks"
 fi
 
 # ------------------------------------------------------------- 2. migrations

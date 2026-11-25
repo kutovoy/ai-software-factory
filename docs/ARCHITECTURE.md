@@ -254,11 +254,16 @@ Skip "savings vs human work" until there is a real baseline.
 Plus: per-agent tool allow/deny lists (Warp lacks this), untrusted-content framing on webhook payloads,
 `skip_bots` default, and a global kill switch.
 
+5. **Experiment provider keys** — GrowthBook's admin API key and SDK client key are resolved by name from the
+   worker environment; they never enter a definition, an event payload or a log. The console links to the
+   self-hosted GrowthBook UI; it does not proxy provider credentials.
+
 ## 9. UI map (nav parity + deliberate improvements)
 
 Top level: `New Chat · Inbox · Runs · MCPs and apps · Secrets · Users`
 Per factory: `Dashboard · Agents · Automations · Scorers · Self-improvement · Benchmarks ·
 Missions · Definition · Gates · Settings`
+External toolkit (per factory): `Forgejo · GrowthBook`
 
 Deliberate improvements over the reference:
 - **Definition** promoted to first-class: diff, history, clone, compare-versions, "what changed this week".

@@ -25,6 +25,7 @@ import {
   canRetryWorkItem,
   checksRecorded,
   decisionTrail,
+  experimentEvidence,
   judgeVerdict,
   lastAutonomyEvent,
   mergedAt,
@@ -36,6 +37,7 @@ import {
   slaState,
   stageTimeline,
   statusEvents,
+  type ExperimentEvidenceView,
 } from '@/lib/work-items';
 
 export const dynamic = 'force-dynamic';
@@ -534,6 +536,108 @@ function validationStatusTone(
   return 'warning';
 }
 
+/**
+ * Recorded experiment evidence (`factory-loop` spec: flag lifecycle). Renders only what the
+ * `experiment.*` events carry: provider, flag, environment, created/reused, the evaluated
+ * boolean and — when the newest outcome is a failure — the reason. It never invents a flag or
+ * a value, and it is omitted entirely when the item has no experiment events.
+ */
+function ExperimentCard({ experiment }: { experiment: ExperimentEvidenceView }) {
+  const publicUrl = (process.env.GROWTHBOOK_PUBLIC_URL ?? 'http://localhost:3100').replace(
+    /\/+$/,
+    '',
+  );
+  const featureHref = experiment.flag
+    ? `${publicUrl}/features/${encodeURIComponent(experiment.flag)}`
+    : null;
+  const createdLabel =
+    experiment.created === true ? 'created' : experiment.created === false ? 'reused' : null;
+
+  return (
+    <Card testId="work-item-experiment">
+      <CardHeader
+        title="Experiment"
+        hint="The rollout flag the loop ensured and evaluated before the first stage, projected from experiment.* events."
+      />
+      <CardBody className="space-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+          <span data-testid="work-item-experiment-provider">
+            provider <span className="font-mono">{experiment.provider ?? 'not recorded'}</span>
+          </span>
+          {experiment.flag ? (
+            <span data-testid="work-item-experiment-flag">
+              flag <span className="font-mono">{experiment.flag}</span>
+            </span>
+          ) : null}
+          {experiment.environment ? (
+            <span data-testid="work-item-experiment-environment">
+              environment <span className="font-mono">{experiment.environment}</span>
+            </span>
+          ) : null}
+          {createdLabel ? (
+            <Badge tone="neutral" mono testId="work-item-experiment-created">
+              {createdLabel}
+            </Badge>
+          ) : null}
+          {experiment.enabled !== null ? (
+            <span data-testid="work-item-experiment-enabled">
+              enabled{' '}
+              <span className="font-mono">{experiment.enabled ? 'true' : 'false'}</span>
+            </span>
+          ) : null}
+          {experiment.cleanupDueAt ? (
+            <span data-testid="work-item-experiment-cleanup">
+              cleanup due <span className="font-mono">{formatDateTime(experiment.cleanupDueAt)}</span>
+            </span>
+          ) : null}
+        </div>
+
+        {experiment.value !== null ? (
+          <p className="text-sm text-slate-800">
+            evaluated value{' '}
+            <span
+              data-testid="work-item-experiment-value"
+              data-value={experiment.value ? 'true' : 'false'}
+              className="font-mono font-semibold"
+            >
+              {experiment.value ? 'true' : 'false'}
+            </span>
+          </p>
+        ) : null}
+
+        {featureHref ? (
+          <p className="text-sm">
+            <a
+              href={featureHref}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="work-item-experiment-link"
+              className="font-medium text-sky-700 underline decoration-sky-200 underline-offset-2"
+            >
+              Open the feature in GrowthBook ↗
+            </a>
+          </p>
+        ) : null}
+
+        {experiment.failure ? (
+          <p
+            data-testid="work-item-experiment-failed"
+            data-reason={experiment.failure.reason}
+            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+          >
+            <span className="font-semibold">Experiment failed:</span>{' '}
+            <span className="font-mono">{experiment.failure.reason}</span>
+            {experiment.failure.message ? <span> — {experiment.failure.message}</span> : null}
+            {experiment.failure.secret ? (
+              <span className="font-mono"> · secret {experiment.failure.secret}</span>
+            ) : null}
+          </p>
+        ) : null}
+      </CardBody>
+    </Card>
+  );
+}
+
 function ValidationCard({ validation }: { validation: ValidationProjectionWire | null }) {
   if (!validation) {
     return (
@@ -723,6 +827,7 @@ export default async function WorkItemDetailPage({
   const statuses = statusEvents(events);
   const retries = retryEvents(events);
   const packet = reviewPacket(events);
+  const experiment = experimentEvidence(events);
   const pendingSla = pendingGate ? slaState(pendingGate.slaAt) : null;
   // The plan ref is persisted on the item's creation snapshot for mission features; the
   // review packet carries it too. The trail reads both and never invents one.
@@ -897,6 +1002,8 @@ export default async function WorkItemDetailPage({
           </div>
         </CardBody>
       </Card>
+
+      {experiment ? <ExperimentCard experiment={experiment} /> : null}
 
       <ReviewPacketCard packet={packet} />
 

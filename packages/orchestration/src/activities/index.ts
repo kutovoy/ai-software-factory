@@ -13,3 +13,4 @@ export * from './merge';
 export * from './automation';
 export * from './mcp';
 export * from './mission';
+export * from './experiments';

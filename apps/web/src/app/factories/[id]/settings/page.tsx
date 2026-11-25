@@ -75,9 +75,35 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
                   {manifest.agentDefaults.runner ? ` · runner ${manifest.agentDefaults.runner}` : ''}
                 </dd>
                 <dt className="text-slate-500">Experiments</dt>
-                <dd data-testid="settings-experiments" className="font-mono text-xs text-slate-700">
+                <dd
+                  data-testid="settings-experiments"
+                  className="break-words font-mono text-xs text-slate-700"
+                >
                   {manifest.experiments
-                    ? `${manifest.experiments.provider} · flags ${manifest.experiments.flagPrefix ?? 'factory_'}${manifest.experiments.requireCleanup === false ? ' · cleanup optional' : ' · cleanup required'}${manifest.experiments.projectKeySecret ? ` · key ${manifest.experiments.projectKeySecret}` : ''}`
+                    ? [
+                        manifest.experiments.provider,
+                        `flags ${manifest.experiments.flagPrefix ?? 'factory_'}`,
+                        manifest.experiments.requireCleanup === false
+                          ? 'cleanup optional'
+                          : 'cleanup required',
+                        manifest.experiments.apiKeySecret
+                          ? `api key ${manifest.experiments.apiKeySecret}`
+                          : null,
+                        manifest.experiments.projectKeySecret
+                          ? `sdk key ${manifest.experiments.projectKeySecret}`
+                          : null,
+                        manifest.experiments.apiHost
+                          ? `host ${manifest.experiments.apiHost}`
+                          : null,
+                        manifest.experiments.project
+                          ? `project ${manifest.experiments.project}`
+                          : null,
+                        manifest.experiments.environment
+                          ? `env ${manifest.experiments.environment}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
                     : '— not configured'}
                 </dd>
               </dl>

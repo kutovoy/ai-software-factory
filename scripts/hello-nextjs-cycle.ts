@@ -121,6 +121,61 @@ async function activeRunKey(
   return `${active.id}:${active.status}:${stream?.status ?? '-'}:${stream?.detail?.lastSeq ?? '-'}:${stream?.detail?.appended ?? '-'}:${stream?.ended_at ?? '-'}`;
 }
 
+/**
+ * Verifies a GrowthBook experiment end-to-end when the factory declared one: the work item
+ * must carry `experiment.flag_created` / `experiment.flag_evaluated` with `value: true`, and
+ * the flag must exist in GrowthBook and be enabled in its environment. Skips when no key is
+ * configured.
+ */
+async function verifyExperiment(
+  factoryId: string,
+  workItemId: string,
+  cookie: string,
+): Promise<void> {
+  const apiKey = process.env.GROWTHBOOK_API_KEY;
+  if (!apiKey) {
+    console.log('[cycle] experiment: GROWTHBOOK_API_KEY not set; skipping provider check');
+    return;
+  }
+  const detailResponse = await request(`/factories/${factoryId}/work-items/${workItemId}`, cookie);
+  if (!detailResponse.ok) fail(`work item detail failed (${detailResponse.status})`);
+  const detail = (await detailResponse.json()) as {
+    events?: { type: string; payload?: Record<string, unknown> }[];
+  };
+  const events = detail.events ?? [];
+  const created = events.find((event) => event.type === 'experiment.flag_created');
+  if (!created) {
+    console.log('[cycle] experiment: none declared by the factory');
+    return;
+  }
+  const evaluated = events.find((event) => event.type === 'experiment.flag_evaluated');
+  const flag = String(created.payload?.flag ?? '');
+  const value = evaluated?.payload?.value;
+  const provider = String(created.payload?.provider ?? 'unknown');
+  if (!flag) fail('experiment.flag_created carried no flag');
+  console.log(`[cycle] experiment: ${provider} flag=${flag} value=${String(value)}`);
+  if (value !== true) {
+    fail(`experiment flag ${flag} did not evaluate to true (value=${String(value)})`);
+  }
+  const apiHost = (process.env.GROWTHBOOK_API_PUBLIC_URL ?? 'http://localhost:3101').replace(
+    /\/+$/,
+    '',
+  );
+  const response = await fetch(`${apiHost}/api/v2/features/${encodeURIComponent(flag)}`, {
+    headers: { authorization: `Bearer ${apiKey}`, accept: 'application/json' },
+  });
+  if (!response.ok) fail(`GrowthBook feature lookup failed (${response.status}) for ${flag}`);
+  const body = (await response.json()) as {
+    feature?: { archived?: boolean; environments?: Record<string, { enabled?: boolean }> };
+  };
+  const environment = String(created.payload?.environment ?? 'production');
+  if (body.feature?.archived === true) fail(`experiment flag ${flag} is archived`);
+  if (body.feature?.environments?.[environment]?.enabled !== true) {
+    fail(`experiment flag ${flag} is not enabled in ${environment}`);
+  }
+  console.log(`[cycle] experiment verified in GrowthBook: ${flag} enabled in ${environment}`);
+}
+
 async function main(): Promise<void> {
   const cookie = await login();
   const list = await request('/factories', cookie);
@@ -409,6 +464,7 @@ async function main(): Promise<void> {
       });
       const count = containers.stdout.toString().trim().split('\n').filter(Boolean).length;
       console.log(`[cycle] managed runner containers: ${count}`);
+      if (item.status === 'done') await verifyExperiment(id, workItemId, cookie);
       if (backup) rmSync(backup, { recursive: true, force: true });
       process.exit(item.status === 'done' ? 0 : 1);
     }
