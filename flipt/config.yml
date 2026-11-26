@@ -1,0 +1,51 @@
+# Flipt v1 configuration (spec `experiments`, ADR-057).
+#
+# Local development only: SQLite storage, HTTP, OIDC through Keycloak and a static service
+# token for the factory. Secrets are supplied by the environment, never committed here:
+#   FLIPT_AUTHENTICATION_METHODS_TOKEN_BOOTSTRAP_TOKEN
+#   FLIPT_AUTHENTICATION_METHODS_OIDC_PROVIDERS_KEYCLOAK_CLIENT_SECRET
+#
+# The browser uses http://localhost:3102 (Keycloak session cookies are host-scoped on
+# `localhost`). The factory calls http://flipt:8080 on the compose network.
+
+log:
+  level: INFO
+
+server:
+  http_port: 8080
+  grpc_port: 9000
+
+storage:
+  type: database
+  database:
+    type: sqlite
+    path: /var/opt/flipt/flipt.db
+
+authentication:
+  required: true
+  # `localhost` makes the session cookie visible to the console origin (different ports,
+  # same host). `secure: false` is required for local HTTP; production must use TLS.
+  session:
+    domain: localhost
+    secure: false
+  methods:
+    token:
+      enabled: true
+      bootstrap:
+        # The value comes from FLIPT_AUTHENTICATION_METHODS_TOKEN_BOOTSTRAP_TOKEN.
+        expiration: 0
+    oidc:
+      enabled: true
+      providers:
+        keycloak:
+          # Flipt compares this issuer to the discovery document, so it must be the public
+          # hostname. The browser resolves `*.localhost` to loopback; the container reaches
+          # it through the host gateway (see compose `extra_hosts`).
+          issuer_url: http://keycloak.localhost:8081/realms/factory
+          client_id: flipt
+          redirect_address: http://localhost:3102
+          scopes:
+            - openid
+            - email
+            - profile
+          use_pkce: true

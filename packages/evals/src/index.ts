@@ -8,3 +8,7 @@ export * from './calibration';
 export * from './benchmark';
 export * from './improve/index';
 export * from './longitudinal';
+export * from './experiment';
+export * from './regression-proof';
+export * from './lessons';
+export * from './routing';

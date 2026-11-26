@@ -3,11 +3,12 @@ import { secretNameSchema } from './common';
 
 /**
  * Optional experiment provider configuration (change
- * `add-review-capacity-and-compounding`; extended by `add-growthbook-experiments`).
+ * `add-review-capacity-and-compounding`; extended by `add-growthbook-experiments` and
+ * `add-keycloak-sso-and-flipt-flags`).
  *
  * The factory declares which provider owns its flags and which secrets (by name) hold the
- * API and SDK keys. A provider may be called at run time (GrowthBook today); keys are never
- * written here — only the names that resolve them.
+ * API and SDK keys. `flipt` is the supported provider; `growthbook` remains accepted for old
+ * definitions but is not called (the loop records `provider_not_supported`).
  */
 
 export const EXPERIMENT_PROVIDERS = [
@@ -16,6 +17,7 @@ export const EXPERIMENT_PROVIDERS = [
   'launchdarkly',
   'generic',
   'growthbook',
+  'flipt',
 ] as const;
 export type ExperimentProvider = (typeof EXPERIMENT_PROVIDERS)[number];
 
@@ -25,13 +27,13 @@ export interface ExperimentsConfig {
   apiKeySecret?: string;
   /** Secret *name* holding the project/SDK key; resolved at run time, never inlined. */
   projectKeySecret?: string;
-  /** Provider API base URL; falls back to `GROWTHBOOK_API_HOST`. */
+  /** Provider API base URL; falls back to `FLIPT_API_URL`. */
   apiHost?: string;
-  /** Provider project key; falls back to `GROWTHBOOK_PROJECT`. */
+  /** Provider project/namespace; falls back to `FLIPT_NAMESPACE`. */
   project?: string;
-  /** Provider environment flags are enabled in. Defaults to `production`. */
+  /** Environment label recorded with the flag. Defaults to `production`. */
   environment?: string;
-  /** Owner recorded when a provider requires one (GrowthBook system keys). */
+  /** Owner recorded when a provider requires one (legacy GrowthBook keys). */
   owner?: string;
   /** Prefix applied to every flag the factory creates. Defaults to `factory_`. */
   flagPrefix?: string;
@@ -43,6 +45,92 @@ export const DEFAULT_EXPERIMENT_FLAG_PREFIX = 'factory_';
 export const DEFAULT_EXPERIMENT_ENVIRONMENT = 'production';
 /** Longest slug derived from a work-item title (the prefix is added on top). */
 export const MAX_EXPERIMENT_FLAG_SLUG_LENGTH = 40;
+export const DEFAULT_EXPERIMENT_MIN_SAMPLE = 100;
+export const DEFAULT_EXPERIMENT_VARIANTS: ExperimentVariant[] = [
+  { key: 'control', weight: 50 },
+  { key: 'treatment', weight: 50 },
+];
+export const DEFAULT_EXPERIMENT_UNIT_ATTRIBUTE = 'sub';
+
+export interface ExperimentVariant {
+  key: string;
+  weight: number;
+}
+
+export interface ExperimentGuardrail {
+  metric: string;
+  max?: number;
+  min?: number;
+}
+
+/**
+ * Fully resolved experiment definition (change `add-experiment-outcomes-and-cleanup`).
+ * Legacy plans with only a string guardrail resolve to `guardrail: null` plus an advisory
+ * string, so the statistics layer never invents a numeric threshold.
+ */
+export interface ResolvedExperimentDefinition {
+  flag: string | null;
+  variants: ExperimentVariant[];
+  unitAttribute: string;
+  successMetric: string;
+  guardrail: ExperimentGuardrail | null;
+  guardrailAdvisory: string | null;
+  minSample: number;
+  cleanupAfterDays: number | null;
+}
+
+/**
+ * Resolves a mission experiment record into deterministic defaults. Never throws; a missing
+ * record yields a two-variant 50/50 definition with `flag: null`.
+ */
+export function resolveExperimentDefinition(
+  experiment?: MissionExperimentLike | null,
+  fallbackFlag?: string | null,
+): ResolvedExperimentDefinition {
+  const variants =
+    experiment?.variants && experiment.variants.length >= 2
+      ? experiment.variants.map((variant) => ({ key: variant.key, weight: variant.weight }))
+      : DEFAULT_EXPERIMENT_VARIANTS.map((variant) => ({ ...variant }));
+  const guardrail =
+    experiment?.guardrailMetric &&
+    (typeof experiment.guardrailMax === 'number' || typeof experiment.guardrailMin === 'number')
+      ? {
+          metric: experiment.guardrailMetric,
+          ...(typeof experiment.guardrailMax === 'number' ? { max: experiment.guardrailMax } : {}),
+          ...(typeof experiment.guardrailMin === 'number' ? { min: experiment.guardrailMin } : {}),
+        }
+      : null;
+  return {
+    flag: experiment?.flag ?? fallbackFlag ?? null,
+    variants,
+    unitAttribute: experiment?.unitAttribute ?? DEFAULT_EXPERIMENT_UNIT_ATTRIBUTE,
+    successMetric: experiment?.successMetric ?? 'conversion',
+    guardrail,
+    guardrailAdvisory: guardrail ? null : experiment?.guardrail ?? null,
+    minSample:
+      typeof experiment?.minSample === 'number' && experiment.minSample > 0
+        ? Math.trunc(experiment.minSample)
+        : DEFAULT_EXPERIMENT_MIN_SAMPLE,
+    cleanupAfterDays:
+      typeof experiment?.cleanupAfterDays === 'number' && experiment.cleanupAfterDays > 0
+        ? Math.trunc(experiment.cleanupAfterDays)
+        : null,
+  };
+}
+
+/** Structural subset of `MissionExperiment`; avoids a runtime import cycle. */
+interface MissionExperimentLike {
+  flag?: string;
+  successMetric?: string;
+  guardrail?: string;
+  cleanupAfterDays?: number;
+  variants?: Array<{ key: string; weight: number }>;
+  unitAttribute?: string;
+  minSample?: number;
+  guardrailMetric?: string;
+  guardrailMax?: number;
+  guardrailMin?: number;
+}
 
 export const experimentsConfigSchema = z
   .object({
@@ -57,7 +145,7 @@ export const experimentsConfigSchema = z
       .string()
       .min(1)
       .max(60)
-      .regex(/^[A-Za-z0-9_.-]+$/, 'flagPrefix must be letters, digits, ".", "_" or "-"')
+      .regex(/^[A-Za-z0-9_-]+$/, 'flagPrefix must be letters, digits, "_" or "-"')
       .default(DEFAULT_EXPERIMENT_FLAG_PREFIX),
     requireCleanup: z.boolean().default(true),
   })
@@ -68,7 +156,7 @@ export type ExperimentsConfigParsed = z.infer<typeof experimentsConfigSchema>;
 /**
  * Fully resolved experiment configuration: declared values plus safe defaults. Optional
  * provider coordinates stay `null` when undeclared — the activity layer fills them from
- * `GROWTHBOOK_*`; core never reads `process.env`.
+ * `FLIPT_*`; core never reads `process.env`.
  */
 export interface ResolvedExperimentsConfig {
   provider: ExperimentProvider;
@@ -105,9 +193,8 @@ export function resolveExperimentsConfig(value: unknown): ResolvedExperimentsCon
   };
 }
 
-/** Everything outside the provider's flag-id alphabet becomes an underscore. */
-const FLAG_ID_INVALID = /[^a-z0-9_.:|-]/g;
-
+/** Everything outside Flipt's flag-key alphabet becomes an underscore. */
+const FLAG_ID_INVALID = /[^a-z0-9_-]/g;
 function sanitizeFlagFragment(value: string): string {
   return value
     .toLowerCase()
@@ -121,9 +208,9 @@ const ISO_TIMESTAMP = /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\b/g;
 
 /**
  * Deterministic flag id for a work item: `<prefix><slug(title)>`, lowercased, with every
- * character outside `[a-z0-9_.:|-]` replaced by `_`, repeated `_` collapsed, the slug capped
- * at 40 characters and the result guaranteed to be a non-empty valid id. ISO timestamps are
- * dropped first so re-running the same title reuses the same flag.
+ * character outside `[a-z0-9_-]` replaced by `_`, repeated `_` collapsed, the slug capped
+ * at 40 characters and the result guaranteed to be a non-empty valid Flipt key. ISO
+ * timestamps are dropped first so re-running the same title reuses the same flag.
  *
  * Pure and exported so the workflow, the activity and the console all derive the same id.
  */

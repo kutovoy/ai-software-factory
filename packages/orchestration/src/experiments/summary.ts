@@ -23,7 +23,7 @@ export function experimentPrBodyLine(args: ExperimentPrBodyArgs): string {
   if (!args.flag) return 'Experiment: none';
   return (
     `Experiment: ${args.flag} = ${experimentValueLabel(args.value)} ` +
-    `(${args.provider ?? 'growthbook'}, ${args.environment ?? 'production'})`
+    `(${args.provider ?? 'flipt'}, ${args.environment ?? 'production'})`
   );
 }
 

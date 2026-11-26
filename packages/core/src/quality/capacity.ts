@@ -61,6 +61,9 @@ export function resolveReviewCapacity(
       DEFAULT_REVIEW_CAPACITY.maxReviewHoursPerWeek,
       false,
     ),
+    ...(isFiniteNumber(caps.maxUnreviewedModules)
+      ? { maxUnreviewedModules: Math.floor(caps.maxUnreviewedModules) }
+      : {}),
   };
 }
 
@@ -127,5 +130,6 @@ export function emptyComprehensionMetrics(): ComprehensionMetrics {
     itemsWithoutHumanReview: 0,
     modulesWithoutHumanTouch: 0,
     reviewCoveragePercent: 0,
+    modules: [],
   };
 }

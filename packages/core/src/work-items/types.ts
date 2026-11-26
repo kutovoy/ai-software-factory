@@ -237,6 +237,26 @@ export const WORK_ITEM_EVENT_TYPES = [
   'experiment.flag_evaluated',
   /** The experiment could not be set up (missing secret or provider error); no flag invented. */
   'experiment.failed',
+  /** A unit saw a variant (change `add-experiment-outcomes-and-cleanup`); unit id is hashed. */
+  'experiment.exposure',
+  /** A metric value for a unit in a variant; aggregate only, never raw PII. */
+  'experiment.outcome',
+  /** Deterministic experiment result (sample, CI, p-value, guardrail) at a gate. */
+  'experiment.result',
+  /** A flag reached its cleanup window; a removal work item is due. */
+  'experiment.cleanup_due',
+  /** The flag was disabled and a removal work item opened. */
+  'experiment.cleaned',
+  /** The patch changed a test file; a pre-patch proof is required (regression tier). */
+  'regression.required',
+  /** A pre-patch proof was evaluated (fails before, passes after). */
+  'regression.evaluated',
+  /** A required pre-patch proof is missing; the verify gate stops. */
+  'regression.missing',
+  /** A deterministic lesson proposed from failed run evidence. */
+  'lesson.proposed',
+  /** A human approved a lesson for context packs. */
+  'lesson.approved',
 ] as const;
 export type WorkItemEventType = (typeof WORK_ITEM_EVENT_TYPES)[number];
 

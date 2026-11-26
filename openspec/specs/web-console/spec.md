@@ -767,30 +767,57 @@ Work-item detail and Inbox SHALL show the public API/schema standards result fro
 
 ### Requirement: External toolkit menu
 
-The left rail SHALL group external tools (Forgejo and GrowthBook) under an "External toolkit"
-submenu, each hidden when its tool is disabled.
+The left rail SHALL group external tools (Forgejo and Flipt) under an "External toolkit" submenu,
+each hidden when its tool is disabled. GrowthBook SHALL no longer appear.
 
 #### Scenario: Both tools enabled
-- **WHEN** the forge and GrowthBook are enabled
-- **THEN** the menu shows an External toolkit group with Forgejo and GrowthBook
+- **WHEN** the forge and Flipt are enabled
+- **THEN** the menu shows an External toolkit group with Forgejo and Flipt
 - **AND** each link opens the tool
+- **AND** no GrowthBook entry renders
 
 #### Scenario: GrowthBook disabled
-- **WHEN** `GROWTHBOOK_ENABLED=0`
-- **THEN** the GrowthBook entry is absent
+- **WHEN** `FLIPT_ENABLED=0`
+- **THEN** the Flipt entry is absent
 - **AND** Forgejo remains
+- **AND** recorded experiment events stay readable
+- **AND** no GrowthBook entry renders regardless of configuration
 
 ### Requirement: Experiment evidence card
 
 Work-item detail SHALL show the recorded experiment: provider, flag, evaluated value, environment
-and a link to the feature in GrowthBook.
+and a link to the flag in Flipt.
 
 #### Scenario: Flag created and evaluated
 - **WHEN** a work item has `experiment.flag_created` and `experiment.flag_evaluated`
 - **THEN** the detail page shows the flag and its value
-- **AND** it links to the provider's feature page
+- **AND** it links to the provider's flag page
 
 #### Scenario: Failure
 - **WHEN** a work item has `experiment.failed`
 - **THEN** the card shows the failure reason
 - **AND** it does not show a fabricated value
+
+#### Scenario: No events
+- **WHEN** the item carries no experiment events
+- **THEN** the card is omitted
+- **AND** nothing is inferred from the plan
+
+### Requirement: Experiment result card
+
+Work-item detail SHALL show the deterministic experiment result and cleanup state from `experiment.*` events,
+without inventing missing values.
+
+#### Scenario: Result recorded
+- **WHEN** the item carries `experiment.result`
+- **THEN** the card shows sample status, minimum sample, p-value, significance, per-variant counts/rates/CI and
+  the guardrail status
+
+#### Scenario: No result
+- **WHEN** the item carries no result event
+- **THEN** the card says the result appears at the review gate
+- **AND** no result is fabricated
+
+#### Scenario: Cleanup
+- **WHEN** the item carries `experiment.cleanup_due` or `experiment.cleaned`
+- **THEN** the card shows the due date or the cleaned time and disabled state

@@ -19,6 +19,17 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { newFactoryId } from '../packages/core/src/index';
 
+// Load `.env` (written by the compose bootstrap scripts) without overriding the caller's
+// environment. This keeps the cycle self-contained: Flipt/OIDC settings are available even
+// when the operator did not export them.
+const ENV_FILE = resolve('.env');
+if (existsSync(ENV_FILE)) {
+  for (const line of readFileSync(ENV_FILE, 'utf8').split('\n')) {
+    const match = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(line.trim());
+    if (match && process.env[match[1]!] === undefined) process.env[match[1]!] = match[2]!;
+  }
+}
+
 const args = process.argv.slice(2);
 function flag(name: string): string | undefined {
   const index = args.indexOf(name);
@@ -122,19 +133,18 @@ async function activeRunKey(
 }
 
 /**
- * Verifies a GrowthBook experiment end-to-end when the factory declared one: the work item
- * must carry `experiment.flag_created` / `experiment.flag_evaluated` with `value: true`, and
- * the flag must exist in GrowthBook and be enabled in its environment. Skips when no key is
- * configured.
+ * Verifies a Flipt experiment end-to-end when the factory declared one: the work item must
+ * carry `experiment.flag_created` / `experiment.flag_evaluated` with `value: true`, and the
+ * flag must exist in Flipt and be enabled. Skips when no token is configured.
  */
 async function verifyExperiment(
   factoryId: string,
   workItemId: string,
   cookie: string,
 ): Promise<void> {
-  const apiKey = process.env.GROWTHBOOK_API_KEY;
-  if (!apiKey) {
-    console.log('[cycle] experiment: GROWTHBOOK_API_KEY not set; skipping provider check');
+  const token = process.env.FLIPT_API_TOKEN;
+  if (!token) {
+    console.log('[cycle] experiment: FLIPT_API_TOKEN not set; skipping provider check');
     return;
   }
   const detailResponse = await request(`/factories/${factoryId}/work-items/${workItemId}`, cookie);
@@ -157,23 +167,18 @@ async function verifyExperiment(
   if (value !== true) {
     fail(`experiment flag ${flag} did not evaluate to true (value=${String(value)})`);
   }
-  const apiHost = (process.env.GROWTHBOOK_API_PUBLIC_URL ?? 'http://localhost:3101').replace(
-    /\/+$/,
-    '',
+  const apiHost = (process.env.FLIPT_PUBLIC_URL ?? 'http://localhost:3102').replace(/\/+$/, '');
+  const namespace = String(created.payload?.namespace ?? created.payload?.project ?? process.env.FLIPT_NAMESPACE ?? 'factory');
+  const response = await fetch(
+    `${apiHost}/api/v1/namespaces/${encodeURIComponent(namespace)}/flags/${encodeURIComponent(flag)}`,
+    { headers: { authorization: `Bearer ${token}`, accept: 'application/json' } },
   );
-  const response = await fetch(`${apiHost}/api/v2/features/${encodeURIComponent(flag)}`, {
-    headers: { authorization: `Bearer ${apiKey}`, accept: 'application/json' },
-  });
-  if (!response.ok) fail(`GrowthBook feature lookup failed (${response.status}) for ${flag}`);
-  const body = (await response.json()) as {
-    feature?: { archived?: boolean; environments?: Record<string, { enabled?: boolean }> };
-  };
+  if (!response.ok) fail(`Flipt flag lookup failed (${response.status}) for ${flag}`);
+  const body = (await response.json()) as { key?: string; enabled?: boolean };
   const environment = String(created.payload?.environment ?? 'production');
-  if (body.feature?.archived === true) fail(`experiment flag ${flag} is archived`);
-  if (body.feature?.environments?.[environment]?.enabled !== true) {
-    fail(`experiment flag ${flag} is not enabled in ${environment}`);
-  }
-  console.log(`[cycle] experiment verified in GrowthBook: ${flag} enabled in ${environment}`);
+  if (body.key !== flag) fail(`Flipt returned an unexpected flag (${String(body.key)})`);
+  if (body.enabled !== true) fail(`experiment flag ${flag} is not enabled in ${environment}`);
+  console.log(`[cycle] experiment verified in Flipt: ${flag} enabled in ${environment}`);
 }
 
 async function main(): Promise<void> {

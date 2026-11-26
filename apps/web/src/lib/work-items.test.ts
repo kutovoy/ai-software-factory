@@ -241,8 +241,55 @@ describe('experimentEvidence', () => {
       value: true,
       enabled: true,
       failure: null,
+      result: null,
+      cleanup: null,
       at: '2026-11-07T00:00:00.000Z',
     });
+  });
+
+  test('projects a deterministic result and cleanup without inventing values', () => {
+    const result = experimentEvidence([
+      event(1, { provider: 'flipt', flag: 'checkout_v2', created: true, cleanupDueAt: '2026-12-02T00:00:00.000Z' }, 'experiment.flag_created'),
+      event(2, { flag: 'checkout_v2', variant: 'control', unitHash: 'abc' }, 'experiment.exposure'),
+      event(
+        3,
+        {
+          flag: 'checkout_v2',
+          metricType: 'conversion',
+          sampleStatus: 'ready',
+          minSample: 200,
+          pValue: 0.001,
+          significant: true,
+          evaluatedAt: '2026-11-08T00:00:00.000Z',
+          variants: [
+            { key: 'control', weight: 50, exposures: 200, outcomes: 200, rate: 0.1, ci: { low: 0.06, high: 0.15 }, guardrailStatus: 'ok' },
+            { key: 'treatment', weight: 50, exposures: 200, outcomes: 200, rate: 0.2, ci: { low: 0.14, high: 0.27 }, guardrailStatus: 'ok' },
+          ],
+          guardrail: { metric: 'error_rate', max: 0.02, status: 'ok' },
+        },
+        'experiment.result',
+      ),
+      event(4, { flag: 'checkout_v2', dueAt: '2026-12-02T00:00:00.000Z' }, 'experiment.cleanup_due'),
+      event(5, { flag: 'checkout_v2', dueAt: '2026-12-02T00:00:00.000Z', archivedAt: '2026-12-03T00:00:00.000Z', disabled: true }, 'experiment.cleaned'),
+    ]);
+    expect(result?.result?.sampleStatus).toBe('ready');
+    expect(result?.result?.pValue).toBe(0.001);
+    expect(result?.result?.variants[1]?.rate).toBe(0.2);
+    expect(result?.result?.guardrail?.status).toBe('ok');
+    expect(result?.cleanup?.cleanedAt).toBe('2026-12-03T00:00:00.000Z');
+    expect(result?.cleanup?.disabled).toBe(true);
+    expect(result?.cleanupDueAt).toBe('2026-12-02T00:00:00.000Z');
+  });
+
+  test('a result with missing fields stays unknown, never zero', () => {
+    const result = experimentEvidence([
+      event(1, { provider: 'flipt', flag: 'checkout_v2', created: true }, 'experiment.flag_created'),
+      event(2, { flag: 'checkout_v2', sampleStatus: 'insufficient', variants: [] }, 'experiment.result'),
+    ]);
+    expect(result?.result?.sampleStatus).toBe('insufficient');
+    expect(result?.result?.pValue).toBeNull();
+    expect(result?.result?.variants).toEqual([]);
+    expect(result?.result?.guardrail).toBeNull();
   });
 
   test('records a reused flag as created: false', () => {

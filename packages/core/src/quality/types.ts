@@ -71,6 +71,8 @@ export interface ReviewCapacityConfig {
   maxGateAgeHours?: number;
   /** Maximum review effort (hours) the team can spend per week. */
   maxReviewHoursPerWeek?: number;
+  /** Maximum unreviewed top-level modules; omitted means "report only, do not gate". */
+  maxUnreviewedModules?: number;
 }
 
 /** Shipped review-capacity defaults. */
@@ -87,6 +89,8 @@ export interface ResolvedReviewCapacity {
   maxUnreadDiffLines: number;
   maxGateAgeHours: number;
   maxReviewHoursPerWeek: number;
+  /** Omitted when the factory did not opt into a comprehension-debt gate. */
+  maxUnreviewedModules?: number;
 }
 
 /** Current factory review pressure against the resolved caps. */
@@ -108,6 +112,8 @@ export interface ComprehensionMetrics {
   itemsWithoutHumanReview: number;
   modulesWithoutHumanTouch: number;
   reviewCoveragePercent: number;
+  /** Top-level modules/paths with unreviewed work; sorted, aggregate only. */
+  modules: string[];
 }
 
 /**

@@ -1117,6 +1117,19 @@ export async function setAutonomyForApi(
         { factory, reviewCapacity },
       );
     }
+    // Comprehension debt (change `harden-verification-and-review`): when a factory opts into
+    // `maxUnreviewedModules`, unreviewed modules are a reason not to widen autonomy even when
+    // the numeric capacity caps are green. Omitted means report-only, so existing factories
+    // keep their behaviour.
+    if (typeof capacity.maxUnreviewedModules === 'number') {
+      const comprehension = await comprehensionForFactory(factory);
+      if (comprehension.modulesWithoutHumanTouch > capacity.maxUnreviewedModules) {
+        throw autonomyRefused(
+          `comprehension debt: ${comprehension.modulesWithoutHumanTouch} unreviewed modules > ${capacity.maxUnreviewedModules}; review them or pass an explicit override`,
+          { factory, comprehension },
+        );
+      }
+    }
   }
 
   const resolution = resolveAllGates(definition.manifest);

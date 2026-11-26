@@ -32,6 +32,35 @@ const ADMIN_USER = process.env.FORGEJO_ADMIN_USER ?? 'factory';
 /** Public prefix the forge believes it is served under. */
 const PREFIX = '/extras/forgejo';
 
+/**
+ * Forgejo reserves route-like names (`admin`, `login`, `user`, …); asserting `admin` would
+ * make auto-registration fail with "name is reserved". Map reserved console names to a
+ * stable `factory-<name>` handle. No password is involved.
+ */
+const RESERVED_FORGE_USERNAMES = new Set([
+  'admin',
+  'api',
+  'assets',
+  'avatars',
+  'explore',
+  'issues',
+  'login',
+  'org',
+  'repo',
+  'root',
+  'user',
+  'users',
+  'help',
+  'debug',
+  'devtest',
+  'gitea',
+  'forgejo',
+]);
+
+function forgeUsername(username: string): string {
+  return RESERVED_FORGE_USERNAMES.has(username) ? `factory-${username}` : username;
+}
+
 const HOP_BY_HOP_REQUEST = new Set([
   'host',
   'connection',
@@ -126,7 +155,7 @@ async function forward(request: Request, context: RouteContext): Promise<Respons
   }
   // The proxy is the only trusted client of the forge; assert the signed-in user, or the
   // seeded admin when auth is off (single-user mode).
-  const forgeUser = sessionUser ?? ADMIN_USER;
+  const forgeUser = sessionUser ? forgeUsername(sessionUser) : ADMIN_USER;
 
   const headers = new Headers();
   request.headers.forEach((value, key) => {

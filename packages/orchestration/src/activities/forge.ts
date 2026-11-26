@@ -22,6 +22,7 @@ import {
 import { loadConfig } from '../config';
 import { getSql } from '../db';
 import { applyPatch, PatchError } from './patch';
+import { planRegressionProof } from '@factory/evals';
 
 /**
  * Forge activities — the only place the loop touches a repository.
@@ -245,6 +246,27 @@ export async function forgeOpenPullRequest(
       };
     }
     const files = await applyPatch(base.files, patch).catch(asPatchFailure);
+
+    // FrontierCode-style pre-patch proof (change `harden-verification-and-review`): when the
+    // patch changes a test file, the verify gate must carry evidence that the test fails on
+    // the pre-patch tree. The plan is recorded here; the verify stage enforces it.
+    const regressionPlan = planRegressionProof({
+      changedFiles: files.map((change) => ({ path: change.path, status: 'modified' })),
+      baseRef: args.base ?? null,
+    });
+    if (regressionPlan.required) {
+      await appendWorkItemEvent(getSql(), {
+        workItemId: args.workItemId,
+        type: 'regression.required',
+        stage: 'implement',
+        actor: 'forge',
+        payload: {
+          testFiles: regressionPlan.testFiles,
+          command: regressionPlan.command,
+          baseRef: regressionPlan.baseRef,
+        },
+      });
+    }
 
     // A rerun can capture a patch that is already on the base branch. The apply path then
     // returns no changes; commit a small audit marker so the PR still has a reviewable diff

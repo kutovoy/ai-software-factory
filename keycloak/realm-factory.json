@@ -1,0 +1,117 @@
+{
+  "realm": "factory",
+  "enabled": true,
+  "displayName": "Software Factory",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      { "name": "factory-admin", "description": "Factory administrator" },
+      { "name": "factory-member", "description": "Factory member" }
+    ]
+  },
+  "groups": [
+    { "name": "factory-admins", "realmRoles": ["factory-admin"] },
+    { "name": "factory-members", "realmRoles": ["factory-member"] }
+  ],
+  "users": [
+    {
+      "username": "factory-admin",
+      "enabled": true,
+      "email": "admin@factory.local",
+      "emailVerified": true,
+      "firstName": "Factory",
+      "lastName": "Admin",
+      "credentials": [
+        { "type": "password", "value": "factory-admin", "temporary": false }
+      ],
+      "groups": ["/factory-admins"],
+      "realmRoles": ["factory-admin"]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "factory-console",
+      "name": "Factory Console",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "factory-console-local-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:3000/api/v1/auth/oidc/callback"],
+      "webOrigins": ["http://localhost:3000"],
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:3000/login"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "forgejo",
+      "name": "Forgejo",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "factory-forgejo-local-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/extras/forgejo/user/oauth2/keycloak/callback"
+      ],
+      "webOrigins": ["http://localhost:3000"],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "flipt",
+      "name": "Flipt",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "factory-flipt-local-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:3102/auth/v1/method/oidc/keycloak/callback"],
+      "webOrigins": ["http://localhost:3102"]
+    }
+  ]
+}

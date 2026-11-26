@@ -10,9 +10,10 @@ budget:
   maxCostUsdPerRun: 5
 description: "Builds a minimal hello-world Next.js site in a repository: package.json, App Router layout and page, and a short README."
 experiments:
-  provider: growthbook
-  apiKeySecret: GROWTHBOOK_API_KEY
-  projectKeySecret: GROWTHBOOK_SDK_KEY
+  provider: flipt
+  apiKeySecret: FLIPT_API_TOKEN
+  project: factory
+  environment: production
   flagPrefix: hello_nextjs_
   requireCleanup: true
 gates:
@@ -49,7 +50,7 @@ governance:
         planApproval: human
         review: human
         merge: human
-id: fac_01M89T46XCV46ST2Y2QCESJK6N
+id: fac_01M8CKGDTS41034KKEK32BA4XB
 mcp:
   discovery:
     enabled: true

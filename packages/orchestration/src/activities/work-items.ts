@@ -924,3 +924,48 @@ export async function recordReviewExplainer(args: {
   });
   return { recorded: true };
 }
+
+/* ------------------------------------------------------- regression proof */
+
+/**
+ * Pre-patch proof status for a work item (change `harden-verification-and-review`).
+ *
+ * The forge records `regression.required` when the patch changes a test file. This activity
+ * reports whether an `regression.evaluated` event with `ok: true` exists. The verify stage
+ * uses it to stop a gate when the proof is missing; it never invents a result.
+ */
+export async function regressionStatusActivity(args: {
+  workItemId: string;
+}): Promise<{
+  required: boolean;
+  ok: boolean;
+  testFiles: string[];
+  command: string | null;
+  baseRef: string | null;
+  verdict: string | null;
+}> {
+  const events = await listWorkItemEvents(getSql(), args.workItemId, 1000);
+  const required = [...events].reverse().find((event) => event.type === 'regression.required');
+  if (!required) {
+    return {
+      required: false,
+      ok: true,
+      testFiles: [],
+      command: null,
+      baseRef: null,
+      verdict: null,
+    };
+  }
+  const evaluated = [...events].reverse().find((event) => event.type === 'regression.evaluated');
+  const testFiles = Array.isArray(required.payload.testFiles)
+    ? required.payload.testFiles.filter((file): file is string => typeof file === 'string')
+    : [];
+  return {
+    required: true,
+    ok: evaluated?.payload.ok === true,
+    testFiles,
+    command: typeof required.payload.command === 'string' ? required.payload.command : null,
+    baseRef: typeof required.payload.baseRef === 'string' ? required.payload.baseRef : null,
+    verdict: typeof evaluated?.payload.verdict === 'string' ? evaluated.payload.verdict : null,
+  };
+}

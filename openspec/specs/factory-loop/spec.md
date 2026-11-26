@@ -353,23 +353,30 @@ agent review gate.
 
 ### Requirement: Experiment flag lifecycle
 
-When a factory declares a GrowthBook experiment provider, the loop SHALL ensure a feature flag
-exists before the first stage and SHALL evaluate it through the provider's SDK payload.
+When a factory declares `experiments.provider: flipt`, the loop SHALL ensure a boolean flag exists
+before the first stage and SHALL evaluate it for a stable entity id. A provider failure SHALL be
+recorded honestly and SHALL NOT block the loop or invent a value.
 
 #### Scenario: Flag creation
-- **WHEN** a work item starts and the provider is GrowthBook
+- **WHEN** a work item starts and the provider is Flipt
 - **THEN** the loop creates the flag if absent, or reuses it
-- **AND** records `experiment.flag_created` with the provider, flag, project and environment
+- **AND** records `experiment.flag_created` with the provider, flag, namespace and environment
 
 #### Scenario: Evaluation
-- **WHEN** the flag exists and the SDK client key resolves
+- **WHEN** the flag exists and the service token resolves
 - **THEN** the loop records `experiment.flag_evaluated` with the evaluated value
 - **AND** the flag and value appear in the stage prompt and the pull-request body
+- **AND** `entityId` is the Keycloak `sub` or a stable app user id, never an email
 
 #### Scenario: Unresolvable secret
-- **WHEN** the declared API key secret is missing
+- **WHEN** the declared API token secret is missing
 - **THEN** the loop records `experiment.failed` with the missing name
 - **AND** it does not fabricate a flag or an evaluated value
+
+#### Scenario: Unsupported provider
+- **WHEN** a legacy definition declares `growthbook`
+- **THEN** the loop records `experiment.failed` with `provider_not_supported`
+- **AND** never calls GrowthBook
 
 ### Requirement: Idempotent experiment evidence
 
@@ -379,3 +386,164 @@ the same work item and flag.
 #### Scenario: Replay
 - **WHEN** the experiment activity runs again for the same work item and flag
 - **THEN** it reuses the existing flag and does not append a second `experiment.flag_created`
+
+### Requirement: Experiment outcomes and guardrails
+
+A factory experiment SHALL record exposures and outcomes, compute a deterministic result at the review gate,
+and stop the gate when the sample is insufficient or a numeric guardrail is breached.
+
+#### Scenario: Result at the gate
+- **WHEN** a Flipt flag has exposures and metric outcomes for its variants
+- **THEN** the loop records `experiment.result` with per-variant counts, CI, p-value, sample status and guardrail
+- **AND** the result is deterministic for the same input
+
+#### Scenario: Insufficient sample
+- **WHEN** any variant has fewer than the declared minimum sample
+- **THEN** the result is `insufficient`
+- **AND** an agent approval is refused; a human can waive with a reason
+
+#### Scenario: Guardrail breach
+- **WHEN** a numeric guardrail is outside its min/max
+- **THEN** the result is `breached`
+- **AND** the gate stops
+
+#### Scenario: Missing guardrail data
+- **WHEN** the guardrail metric has no observations
+- **THEN** the status is `unknown`
+- **AND** it is never reported as zero or ok
+
+#### Scenario: Legacy advisory guardrail
+- **WHEN** a plan carries only the legacy string `guardrail`
+- **THEN** it is reported as advisory text
+- **AND** no numeric threshold is invented
+
+### Requirement: Experiment cleanup
+
+A due experiment SHALL disable its flag, record `experiment.cleaned`, and open one removal work item.
+
+#### Scenario: Cleanup due
+- **WHEN** `cleanupAfterDays` elapses for a flag
+- **THEN** the flag is disabled
+- **AND** `experiment.cleaned` records the time and whether the disable succeeded
+- **AND** a removal work item is started
+
+#### Scenario: Cleanup not due
+- **WHEN** the cleanup window has not elapsed
+- **THEN** no cleanup runs
+- **AND** the due date remains visible
+
+### Requirement: Pre-patch test proof
+
+A patch that adds or changes a test file SHALL carry a pre-patch proof: the test fails on the pre-patch tree
+and passes after the patch. A missing or invalid proof SHALL stop the verify gate.
+
+#### Scenario: Test proves the fix
+- **WHEN** the patch changes a test file and the verify run reports a passing `regression` check whose evidence
+  states the test failed before the patch
+- **THEN** the verify gate records `regression.evaluated` with `ok: true`
+- **AND** the gate may pass
+
+#### Scenario: Test already passes
+- **WHEN** the test passes on the pre-patch tree
+- **THEN** the decision is `test_does_not_prove_fix`
+- **AND** the gate stops
+
+#### Scenario: Missing proof
+- **WHEN** the patch changes a test file and no valid proof is recorded
+- **THEN** the verify gate records `regression.missing`
+- **AND** an agent gate requests changes; a human gate needs a recorded waiver
+
+#### Scenario: No test changed
+- **WHEN** the patch changes no test file
+- **THEN** no pre-patch proof is required
+
+### Requirement: Comprehension debt gate
+
+When a factory opts into `quality.reviewCapacity.maxUnreviewedModules`, enabling autonomy SHALL be refused while
+the number of unreviewed top-level modules exceeds that cap, unless an audited override is recorded.
+
+#### Scenario: Unreviewed modules above the cap
+- **WHEN** `modulesWithoutHumanTouch` exceeds the configured cap and autonomy is enabled without an override
+- **THEN** the request is refused with `comprehension_debt`
+- **AND** the response names the modules
+
+#### Scenario: No cap declared
+- **WHEN** the factory does not declare `maxUnreviewedModules`
+- **THEN** comprehension debt is reported, not enforced
+- **AND** existing factories keep their behaviour
+
+#### Scenario: Override
+- **WHEN** an operator supplies `{actor, reason}` and enables autonomy
+- **THEN** the override is recorded
+- **AND** autonomy may widen
+
+### Requirement: Review capacity on dispatch
+
+New mission feature and automation work SHALL be refused while review capacity is saturated, unless an
+audited override is recorded.
+
+#### Scenario: Saturated factory
+- **WHEN** a factory is saturated and a new feature is dispatched without an override
+- **THEN** the dispatch is refused with `review_capacity_saturated`
+
+### Requirement: Unified decision graph
+
+The API SHALL expose a read-only decision graph that reconstructs a change from mission through gates, pull
+request, merge and experiment.
+
+#### Scenario: Change reconstruction
+- **WHEN** `GET /factories/{id}/decision-graph` is called
+- **THEN** the response links the mission, work item, gates, pull request and experiment nodes
+- **AND** missing links are omitted, never inferred
+
+### Requirement: Session lessons
+
+A failed gate SHALL produce bounded, deterministic lesson proposals with provenance. A lesson SHALL enter a
+context pack only after a human approval.
+
+#### Scenario: Failed gate
+- **WHEN** a gate resolves `request_changes` with feedback
+- **THEN** the loop records one or more `lesson.proposed` events
+- **AND** each lesson carries its run/work item/stage provenance
+
+#### Scenario: No lesson invented
+- **WHEN** the failure carries no structured evidence
+- **THEN** no lesson is proposed
+
+### Requirement: Benchmark-driven routing
+
+Routing SHALL be able to choose a harness/model from measured benchmark results, requiring a minimum sample
+and preferring pass rate then cost.
+
+#### Scenario: Measured winner
+- **WHEN** a stage has eligible results with sample >= the minimum
+- **THEN** the highest pass rate wins
+- **AND** cost breaks a tie
+
+#### Scenario: No measurement
+- **WHEN** no result meets the minimum sample
+- **THEN** the decision reports an honest reason
+- **AND** no configuration is promoted
+
+### Requirement: Safe dark maintenance
+
+A factory MAY declare an opt-in nightly maintenance automation that opens one small PR, stays within the
+low-risk slop budget and is reverted by the merge queue when checks fail.
+
+#### Scenario: Over budget
+- **WHEN** the maintenance diff exceeds the low-risk budget
+- **THEN** the change stops and needs a human waiver
+
+#### Scenario: Red checks
+- **WHEN** the merge queue checks fail
+- **THEN** the change is reverted, not merged
+
+### Requirement: Experiment-driven routing
+
+A canary model/prompt variant SHALL be gated by the experiment success metric and guardrail; a breached
+guardrail stops the variant and cleanup disables its flag.
+
+#### Scenario: Guardrail breach
+- **WHEN** the canary variant breaches the guardrail
+- **THEN** the experiment result blocks the rollout
+- **AND** cleanup is recorded

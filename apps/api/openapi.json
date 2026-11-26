@@ -5910,7 +5910,7 @@
           "auth"
         ],
         "summary": "Sign out",
-        "description": "Revokes the current session and clears the cookie.",
+        "description": "Revokes the current session and clears the cookie. When OIDC is configured the response also carries the provider RP-initiated logout URL.",
         "responses": {
           "200": {
             "description": "Signed out.",
@@ -5924,6 +5924,13 @@
                   "properties": {
                     "ok": {
                       "type": "boolean"
+                    },
+                    "logoutUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Provider end-session URL to follow, or null."
                     }
                   }
                 }
@@ -8457,6 +8464,397 @@
           }
         }
       }
+    },
+    "/api/v1/auth/config": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign-in capabilities",
+        "description": "Public. Reports whether Keycloak OIDC is configured and whether local password sign-in remains available (break-glass).",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sign-in capabilities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "oidcEnabled",
+                    "localLoginEnabled"
+                  ],
+                  "properties": {
+                    "oidcEnabled": {
+                      "type": "boolean"
+                    },
+                    "localLoginEnabled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oidc/start": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Start OIDC sign-in",
+        "description": "Public. Generates state, nonce and a PKCE verifier, stores them in a short-lived HttpOnly cookie and redirects to the Keycloak authorization endpoint. `next` must be a same-origin absolute path.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "next",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Same-origin path to return to after sign-in."
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to the provider authorization endpoint."
+          },
+          "404": {
+            "description": "oidc_disabled — OIDC is not configured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "oidc_unavailable — discovery failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oidc/callback": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "OIDC callback",
+        "description": "Public. Validates state, exchanges the authorization code with PKCE, verifies the ID token against the realm JWKS (`iss`, `aud`, `exp`), requires a verified email, links or creates the user and creates a session. Failures redirect to `/login?error=<code>`.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to `next` or `/login?error=<code>`."
+          }
+        }
+      }
+    },
+    "/api/v1/experiments/{flag}/exposures": {
+      "post": {
+        "tags": [
+          "experiments"
+        ],
+        "summary": "Record an experiment exposure",
+        "description": "App-facing ingest. Records that a unit saw a variant; the unit id is hashed (SHA-256 + salt) before it enters the event log. Requires `x-experiment-token` (when `EXPERIMENT_INGEST_TOKEN` is set) or an admin console session.",
+        "security": [
+          {
+            "ExperimentToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "flag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Experiment flag id."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "variant",
+                  "unitId"
+                ],
+                "properties": {
+                  "variant": {
+                    "type": "string"
+                  },
+                  "unitId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Exposure recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request — malformed body or flag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "experiment_token_invalid / experiment_token_required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "experiment_not_found — no work item owns the flag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/experiments/{flag}/outcomes": {
+      "post": {
+        "tags": [
+          "experiments"
+        ],
+        "summary": "Record an experiment outcome",
+        "description": "App-facing ingest. Records a metric value for a unit in a variant; aggregate-safe, no raw PII. Requires `x-experiment-token` (when `EXPERIMENT_INGEST_TOKEN` is set) or an admin console session.",
+        "security": [
+          {
+            "ExperimentToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "flag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Experiment flag id."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "variant",
+                  "metric",
+                  "value",
+                  "unitId"
+                ],
+                "properties": {
+                  "variant": {
+                    "type": "string"
+                  },
+                  "metric": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "unitId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Outcome recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request — malformed body or flag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "experiment_token_invalid / experiment_token_required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "experiment_not_found — no work item owns the flag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/factories/{factoryId}/decision-graph": {
+      "get": {
+        "tags": [
+          "factories"
+        ],
+        "summary": "Unified decision graph",
+        "description": "Reconstructs one change end to end from the read model: mission, work item, gates, pull request, merge and experiment. A projection only; missing links are omitted, never inferred.",
+        "parameters": [
+          {
+            "name": "factoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nodes and edges for the factory.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "factory",
+                    "generatedAt",
+                    "nodes",
+                    "edges"
+                  ],
+                  "properties": {
+                    "factory": {
+                      "type": "string"
+                    },
+                    "generatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "edges": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "factory_not_found.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9663,6 +10061,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Per-host agent token returned once by `POST /api/v1/runner-agent/enroll`. Only its SHA-256 hash is stored; deleting the host revokes it."
+      },
+      "ExperimentToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-experiment-token",
+        "description": "Factory-local experiment ingest token."
       }
     }
   },

@@ -39,7 +39,8 @@ export interface User {
 
 /** A user row including the hash, for password verification only. Never serialised. */
 export interface UserWithPassword extends User {
-  passwordHash: string;
+  /** Null for an OIDC-only account: there is no usable local password. */
+  passwordHash: string | null;
 }
 
 export interface SessionRecord {
@@ -67,10 +68,13 @@ interface UserRow {
   email: string;
   username: string;
   name: string | null;
-  password_hash: string;
+  password_hash: string | null;
   role: string;
   disabled: boolean;
   forge_org: string | null;
+  oidc_issuer?: string | null;
+  oidc_subject?: string | null;
+  auth_method?: string | null;
   created_at: unknown;
   updated_at: unknown;
 }
@@ -212,6 +216,8 @@ export async function verifyPassword(
   password: string,
 ): Promise<boolean> {
   if (user.disabled) return false;
+  // An OIDC-only account has no local password; the break-glass path must not accept one.
+  if (!user.passwordHash) return false;
   try {
     return await Bun.password.verify(password, user.passwordHash);
   } catch {
@@ -374,4 +380,128 @@ export async function setForgeOrg(sql: SQL, userId: string, forgeOrg: string): P
   await sql`
     update users set forge_org = ${forgeOrg}, updated_at = now() where id = ${userId}
   `;
+}
+
+/* --------------------------------------------------------------- OIDC identity */
+
+export interface OidcIdentityArgs {
+  /** Token issuer, compared to the configured `OIDC_ISSUER`. */
+  issuer: string;
+  /** Stable subject (`sub`); this is also the Flipt entity id. */
+  subject: string;
+  /** Verified email; the only attribute used to match an existing local account. */
+  email: string;
+  name?: string | null;
+  /** Group names from the token (leading `/` tolerated). */
+  groups: string[];
+  /** Group that grants the `admin` role; null disables promotion. */
+  adminGroup: string | null;
+  /** When false, an unknown email is rejected instead of created. */
+  autoProvision: boolean;
+}
+
+/** True when a group list contains the configured admin group. */
+export function isOidcAdmin(groups: string[], adminGroup: string | null): boolean {
+  if (!adminGroup) return false;
+  const wanted = adminGroup.replace(/^\/+/, '');
+  return groups.some((group) => group.replace(/^\/+/, '') === wanted);
+}
+
+/** Lower-case slug from an email local part, padded to the username rule. */
+function usernameFromEmail(email: string): string {
+  const local = email.split('@')[0] ?? '';
+  const slug = local
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '-')
+    .replace(/^[^a-z0-9]+/, '')
+    .slice(0, 39);
+  return USERNAME_RE.test(slug) ? slug : `user-${randomBytes(3).toString('hex')}`;
+}
+
+/**
+ * Links or creates the console account for a verified OIDC identity.
+ *
+ * - Existing `(issuer, subject)` → reuse it.
+ * - Existing verified email → link the identity; promote a member when the token carries the
+ *   admin group (never silently demote an admin).
+ * - Unknown email → create an OIDC-only account (`password_hash` null) when auto-provision
+ *   is on; otherwise `oidc_user_not_provisioned`.
+ *
+ * A disabled account never authenticates, even with a valid token.
+ */
+export async function upsertOidcUser(
+  sql: SQL,
+  args: OidcIdentityArgs,
+): Promise<User> {
+  const email = normalizeEmail(args.email);
+  const admin = isOidcAdmin(args.groups, args.adminGroup);
+
+  const linked = (await sql`
+    select * from users
+    where oidc_issuer = ${args.issuer} and oidc_subject = ${args.subject}
+    limit 1
+  `) as UserRow[];
+  if (linked[0]) {
+    if (linked[0].disabled) {
+      throw new AuthRepositoryError('user_disabled', 'this account is disabled');
+    }
+    return publicUser(mapUser(linked[0]));
+  }
+
+  const byEmail = await findUserByEmail(sql, email);
+  if (byEmail) {
+    if (byEmail.disabled) {
+      throw new AuthRepositoryError('user_disabled', 'this account is disabled');
+    }
+    const role: UserRole = admin ? 'admin' : byEmail.role;
+    const rows = (await sql`
+      update users
+      set oidc_issuer = ${args.issuer},
+          oidc_subject = ${args.subject},
+          role = ${role},
+          name = coalesce(name, ${args.name ?? null}),
+          updated_at = now()
+      where id = ${byEmail.id}
+      returning *
+    `) as UserRow[];
+    return publicUser(mapUser(rows[0] as UserRow));
+  }
+
+  if (!args.autoProvision) {
+    throw new AuthRepositoryError(
+      'oidc_user_not_provisioned',
+      'no account matches this verified email and auto-provisioning is disabled',
+      { email },
+    );
+  }
+
+  const base = usernameFromEmail(email);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const username =
+      attempt === 0
+        ? base
+        : `${base.slice(0, 33)}-${attempt + 1}`.slice(0, 39);
+    try {
+      const rows = (await sql`
+        insert into users (email, username, name, password_hash, role, auth_method, oidc_issuer, oidc_subject, updated_at)
+        values (
+          ${email}, ${username}, ${args.name ?? null}, null,
+          ${admin ? 'admin' : 'member'}, 'oidc', ${args.issuer}, ${args.subject}, now()
+        )
+        returning *
+      `) as UserRow[];
+      return publicUser(mapUser(rows[0] as UserRow));
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      // Another request may have linked the same email or taken the username. Re-check the
+      // identity first, then try the next username suffix.
+      const raced = (await sql`
+        select * from users
+        where oidc_issuer = ${args.issuer} and oidc_subject = ${args.subject}
+        limit 1
+      `) as UserRow[];
+      if (raced[0]) return publicUser(mapUser(raced[0]));
+    }
+  }
+  throw new AuthRepositoryError('invalid_user', 'could not allocate a unique username');
 }

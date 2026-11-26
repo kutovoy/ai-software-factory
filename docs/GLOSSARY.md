@@ -58,3 +58,10 @@ Terms used across specs, code and UI. Keep this aligned with `packages/core` typ
 | **Automation** | A trigger (schedule, webhook, GitHub event, Slack message) that starts a work item or run. |
 | **Promotion** | Moving a factory version from candidate → active, usually after passing a benchmark gate. |
 | **Audit trail** | Git history of definitions + event logs + approvals, sufficient to reconstruct why any change shipped. |
+| **Keycloak** | The single identity provider for the console, Forgejo and Flipt. Realm `factory`, clients `factory-console`/`forgejo`/`flipt`; groups map to console roles. |
+| **OIDC sign-in** | Authorization code + PKCE through Keycloak. The console verifies the ID token (`iss`, `aud`, `exp`, JWKS) and requires a verified email before linking or creating an account. |
+| **Flipt** | The self-hosted flag provider: assigns variants and evaluates boolean flags. Humans sign in with Keycloak; the factory uses a static service token. |
+| **Entity id** | The stable Flipt evaluation unit: the Keycloak `sub`, else the creator/user id, else the work-item id. Never an email. |
+| **Experiment exposure** | A deterministic record that a unit saw a variant (`experiment.exposure`). Stored with a hashed unit id, aggregate only. |
+| **Experiment outcome** | A metric value for a unit in a variant (`experiment.outcome`), used for conversion or continuous statistics. |
+| **Guardrail** | A metric threshold an experiment must not breach; a breach stops the gate. Missing data is `unknown`, never zero. |

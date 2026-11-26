@@ -130,15 +130,28 @@ export const missionMilestonePlanSchema = z
   .strict();
 
 /**
- * Optional experiment/rollout record (change `add-review-capacity-and-compounding`).
- * Strict and bounded; old plans stay valid without it.
+ * Optional experiment/rollout record (change `add-review-capacity-and-compounding`; extended
+ * by `add-experiment-outcomes-and-cleanup`). Strict and bounded; old plans stay valid.
  */
+const experimentVariantSchema = z
+  .object({
+    key: z.string().min(1).max(80).regex(/^[A-Za-z0-9][A-Za-z0-9_.:|-]{0,79}$/),
+    weight: z.number().min(0).max(100),
+  })
+  .strict();
+
 export const missionExperimentSchema = z
   .object({
     flag: z.string().min(1).max(200),
     successMetric: z.string().min(1).max(500),
     guardrail: z.string().min(1).max(500).optional(),
     cleanupAfterDays: z.number().int().min(0).max(365).optional(),
+    variants: z.array(experimentVariantSchema).min(2).max(10).optional(),
+    unitAttribute: z.string().min(1).max(80).optional(),
+    minSample: z.number().int().min(1).max(1_000_000).optional(),
+    guardrailMetric: z.string().min(1).max(120).optional(),
+    guardrailMax: z.number().optional(),
+    guardrailMin: z.number().optional(),
   })
   .strict();
 

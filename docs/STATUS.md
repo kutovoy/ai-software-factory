@@ -1932,3 +1932,82 @@ isolation — is in `docs/ROADMAP.md` §What's left.
 - Playwright E2E for every web UI flow (New Chat streaming, Inbox, gates, Runs, Definition diff, Benchmarks).
 - `docker compose up` + `scripts/smoke.sh` for initial deployment tests (web + api + worker + postgres + Temporal dev).
 
+
+## Keycloak + Flipt + hardening (2026-11-26)
+
+OpenSpec changes: `add-keycloak-sso-and-flipt-flags`, `add-experiment-outcomes-and-cleanup`,
+`harden-verification-and-review`, `harden-factory-readiness`, `add-compounding-and-dark-maintenance`.
+ADRs 057–062.
+
+### Identity and flags
+
+- Keycloak 26.4 runs in compose with the `factory` realm and its own Postgres database. Clients
+  `factory-console`, `forgejo` and `flipt`; groups `factory-admins`/`factory-members`. Public issuer is
+  `http://keycloak.localhost:8081`; containers use `http://keycloak:8080` for token/JWKS.
+- Console OIDC: `/auth/config`, `/auth/oidc/start`, `/auth/oidc/callback`, PKCE + state/nonce, JWKS
+  verification, verified-email upsert, admin-group mapping, RP-initiated logout. Local password stays
+  break-glass; OIDC-only users have a null password hash.
+- Forgejo: native Keycloak OAuth2 source plus the trusted `X-WebAuth-User` fallback with
+  `ENABLE_REVERSE_PROXY_AUTO_REGISTRATION`. Reserved route-like names are mapped to `factory-<name>`
+  (`admin` → `factory-admin`), so auto-registration works. Personal org creation stays best-effort.
+- Flipt v1.48 replaces GrowthBook: SQLite storage, Keycloak OIDC for humans, static token for the factory.
+  Flag create/evaluate via REST; `entityId` is the Keycloak `sub`, else creator id, else work item id.
+  GrowthBook services/bootstrap/menu removed; `growthbook` definitions validate but record
+  `provider_not_supported`.
+
+Live verification: one Keycloak login opened the console; Flipt and Forgejo opened without a second
+password (`factory-admin` dashboard); discovery is served at the public issuer; smoke passed.
+
+### Experiment outcomes
+
+- Additive schema: variants, unit attribute, minimum sample, numeric guardrail; legacy string guardrail is
+  advisory only.
+- Events `experiment.exposure` / `outcome` / `result` / `cleanup_due` / `cleaned`.
+- `packages/evals/src/experiment.ts`: Wilson CI, two-proportion z-test, Welch t-test (normal approximation
+  labelled in the note), sample guard, guardrail status; missing data is `unknown`.
+- App-facing ingest routes hash the unit id; a token (`EXPERIMENT_INGEST_TOKEN`) or admin session is required.
+- The review gate records `experiment.result`; insufficient sample or a breach forces a human gate. Cleanup
+  disables the flag, records `experiment.cleaned` and starts one removal `FactoryWorkflow`.
+
+### Verification, readiness and compounding
+
+- `regression` validation tier; the forge records `regression.required` for changed tests, and the verify gate
+  requires `regression.evaluated` (fails before, passes after) or records `regression.missing`.
+- Comprehension debt (`modulesWithoutHumanTouch`) gates autonomy widening; review capacity now also applies to
+  automation dispatch.
+- `GET /api/v1/factories/{id}/decision-graph` reconstructs mission → work item → gates → PR → merge →
+  experiment.
+- `extractLessons` records `lesson.proposed` on `request_changes`; `chooseRouteFromBenchmarks` ranks measured
+  results by pass rate then cost. Readiness remains the autonomy gate and names missing checks; code mode stays
+  explicitly deferred.
+
+### Verification status
+
+- `bun run ci`, `openspec validate --all` (40 items), `bash scripts/smoke.sh` and the hello-world cycle are
+  the gates for this workstream. The cycle asserts the Flipt flag exists and evaluates `true`.
+- Follow-ups recorded honestly: a runner-side pre-patch executor (the gate is deterministic today, execution is
+  in the verify run); benchmark-result storage wired into the routing resolver; an opt-in maintenance
+  automation template.
+
+### Flipt key fix found by the cycle
+
+The first hello-world cycle after the swap recorded `experiment.failed` with a Flipt `400`: the shared flag-id
+sanitizer still allowed `.`, `:` and `|` for GrowthBook, but Flipt rejects those characters. The sanitizer and
+the `flagPrefix` rule are now `[a-z0-9_-]`; the second cycle created
+`hello_nextjs_build_the_hello-world_next_js_site` and evaluated it `true`. The ingest routes were also
+exercised against that flag (exposures/outcomes recorded with hashed unit ids) and the decision graph returned
+the work item, gate and experiment nodes.
+
+### Final verification (2026-11-26)
+
+- `bun run ci` — typecheck clean, full unit/integration suite green.
+- `openspec validate --all` — 35 specs valid; all five changes archived as
+  `2026-11-26-add-keycloak-sso-and-flipt-flags`, `2026-11-26-add-experiment-outcomes-and-cleanup`,
+  `2026-11-26-harden-verification-and-review`, `2026-11-26-harden-factory-readiness` and
+  `2026-11-26-add-compounding-and-dark-maintenance`.
+- `bash scripts/smoke.sh` — SMOKE PASSED (including Keycloak discovery and Flipt health/namespace).
+- Full Playwright — 67/67 passed.
+- `hello-nextjs` lights-off cycle — `done` at ship, PR #40, Flipt flag
+  `hello_nextjs_build_the_hello-world_next_js_site` evaluated `true` and verified enabled in Flipt.
+- Console OIDC login with the imported Keycloak `factory-admin` account works; Forgejo and Flipt open
+  without a second password.

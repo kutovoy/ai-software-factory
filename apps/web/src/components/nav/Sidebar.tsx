@@ -33,8 +33,8 @@ export function Sidebar({
   factories,
   initialFactory = null,
   forgejoEnabled = false,
-  growthbookEnabled = false,
-  growthbookUrl = 'http://localhost:3100',
+  fliptEnabled = false,
+  fliptUrl = 'http://localhost:3102',
   user = null,
   authRequired = false,
   sessionUnavailable = false,
@@ -44,10 +44,10 @@ export function Sidebar({
   initialFactory?: string | null;
   /** Local Forgejo is enabled (spec `forge`); the menu links to it in the External toolkit group. */
   forgejoEnabled?: boolean;
-  /** GrowthBook is enabled (`GROWTHBOOK_ENABLED`); links to it in the External toolkit group. */
-  growthbookEnabled?: boolean;
-  /** Public GrowthBook front-end origin (`GROWTHBOOK_PUBLIC_URL`); opened in a new tab. */
-  growthbookUrl?: string;
+  /** Flipt is enabled (`FLIPT_ENABLED`); links to it in the External toolkit group. */
+  fliptEnabled?: boolean;
+  /** Public Flipt origin (`FLIPT_PUBLIC_URL`); opened in a new tab. */
+  fliptUrl?: string;
   /** Signed-in user resolved by the root layout (`null` when auth is off). */
   user?: UserWire | null;
   /** `AUTH_REQUIRED=1`: show the account/sign-out block instead of the local-user label. */
@@ -64,7 +64,12 @@ export function Sidebar({
   const signOut = async (): Promise<void> => {
     setSigningOut(true);
     try {
-      await fetch('/api/v1/auth/logout', { method: 'POST' });
+      const response = await fetch('/api/v1/auth/logout', { method: 'POST' });
+      const body = (await response.json().catch(() => ({}))) as { logoutUrl?: string | null };
+      if (body.logoutUrl) {
+        window.location.assign(body.logoutUrl);
+        return;
+      }
     } finally {
       router.replace('/login');
       router.refresh();
@@ -124,9 +129,9 @@ export function Sidebar({
   const labelClass = collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate';
 
   // External toolkit membership: Forgejo hosts the selected factory's PRs, so it needs a
-  // factory; GrowthBook is one instance for every factory.
+  // factory; Flipt is one instance for every factory.
   const showForgejo = forgejoEnabled && Boolean(activeFactoryId);
-  const showGrowthbook = growthbookEnabled;
+  const showFlipt = fliptEnabled;
 
   /**
    * Bounded, pinned column (`web-console` spec: "Pinned sidebar footer"): the sidebar is
@@ -329,10 +334,10 @@ export function Sidebar({
         {/*
          * External tools are not pages of this console, so they sit under their own group
          * (`web-console` spec: "External toolkit menu"). Forgejo stays factory-scoped (it
-         * hosts the factory's PRs); GrowthBook is instance-wide. The group and its header
+         * hosts the factory's PRs); Flipt is instance-wide. The group and its header
          * disappear when neither tool renders.
          */}
-        {showForgejo || showGrowthbook ? (
+        {showForgejo || showFlipt ? (
           <>
             {!collapsed ? (
               <p
@@ -363,18 +368,18 @@ export function Sidebar({
                   </a>
                 </li>
               ) : null}
-              {showGrowthbook ? (
+              {showFlipt ? (
                 <li>
                   <a
-                    href={growthbookUrl}
+                    href={fliptUrl}
                     target="_blank"
                     rel="noreferrer"
-                    data-testid="nav-growthbook"
-                    title={collapsed ? 'GrowthBook' : undefined}
+                    data-testid="nav-flipt"
+                    title={collapsed ? 'Flipt' : undefined}
                     className={navItemClass(false)}
                   >
                     <NavIcon name="trend" className="h-4 w-4 shrink-0 opacity-80" />
-                    <span className={labelClass}>GrowthBook</span>
+                    <span className={labelClass}>Flipt</span>
                     {!collapsed ? (
                       <span className="text-slate-600" aria-hidden="true">
                         ↗

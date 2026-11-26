@@ -19,7 +19,6 @@ import {
   listUsers,
   publicUser,
   revokeSession,
-  setForgeOrg,
   updateUser,
   verifyPassword,
   type User,
@@ -29,7 +28,9 @@ import { getSql } from '@factory/orchestration';
 import { randomBytes } from 'node:crypto';
 import type { ApiConfig } from './config';
 import { ApiError, invalidRequest } from './errors';
+import { ensureForgeOrg } from './forge-org';
 import { log } from './logger';
+import { oidcLogoutUrl, registerOidc } from './auth/oidc';
 import { API_PREFIX } from './routes';
 
 /**
@@ -53,7 +54,14 @@ export interface AuthVariables {
 export type AuthContext = Context<{ Variables: AuthVariables }>;
 
 /** Paths that stay reachable without a session when `AUTH_REQUIRED=1`. */
-export const PUBLIC_PATHS = ['/health', '/auth/login', '/openapi.json'] as const;
+export const PUBLIC_PATHS = [
+  '/health',
+  '/auth/login',
+  '/auth/config',
+  '/auth/oidc/start',
+  '/auth/oidc/callback',
+  '/openapi.json',
+] as const;
 
 const USER_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -123,7 +131,15 @@ export function authMiddleware(config: ApiConfig): MiddlewareHandler<{ Variables
 
     if (config.authRequired && !user) {
       const relative = apiRelativePath(c.req.path);
-      if (!(PUBLIC_PATHS as readonly string[]).includes(relative)) {
+      // App-facing experiment ingest carries its own factory token (change
+      // `add-experiment-outcomes-and-cleanup`); the route validates it. A console session
+      // still works for admins.
+      const ingestToken = c.req.header('x-experiment-token');
+      const ingestAllowed =
+        relative.startsWith('/experiments/') &&
+        Boolean(ingestToken) &&
+        ingestToken === process.env.EXPERIMENT_INGEST_TOKEN;
+      if (!(PUBLIC_PATHS as readonly string[]).includes(relative) && !ingestAllowed) {
         throw new ApiError('auth_required', 401, 'sign in to use this API');
       }
     }
@@ -142,71 +158,6 @@ function requireAdmin(config: ApiConfig, user: User | null): void {
   if (!user) throw new ApiError('auth_required', 401, 'sign in to use this API');
   if (user.role !== 'admin') {
     throw new ApiError('forbidden', 403, 'admin role required', { role: user.role });
-  }
-}
-
-/**
- * Best-effort personal forge organization (`u-<username>`, design decision 6).
- *
- * Never fails login: a forge outage, a missing admin token or an org that already exists
- * all resolve to "no org recorded". The admin token is used only here and is never logged.
- */
-export async function ensureForgeOrg(config: ApiConfig, user: User): Promise<string | null> {
-  if (!config.forgeApiBaseUrl || !config.forgeAdminToken) return user.forgeOrg ?? null;
-
-  const org = `${config.forgeOrgPrefix}${user.username}`;
-  const base = config.forgeApiBaseUrl.replace(/\/+$/, '');
-  const headers = {
-    'content-type': 'application/json',
-    authorization: `token ${config.forgeAdminToken}`,
-  };
-  const timeout = () => AbortSignal.timeout(5_000);
-
-  try {
-    const created = await fetch(`${base}/orgs`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ username: org, visibility: 'private' }),
-      signal: timeout(),
-    });
-    // 409/422: the org already exists (a previous login, or a race) — not an error.
-    if (!created.ok && created.status !== 409 && created.status !== 422) {
-      log('warn', 'forge_org_provision_failed', {
-        userId: user.id,
-        org,
-        step: 'create',
-        status: created.status,
-      });
-      return null;
-    }
-
-    const member = await fetch(
-      `${base}/orgs/${encodeURIComponent(org)}/members/${encodeURIComponent(user.username)}`,
-      { method: 'PUT', headers, signal: timeout() },
-    );
-    // Forgejo answers 405 for this membership call on some versions; the org creator is
-    // already an owner, so it is not a failure. 409 is the same "already a member" case.
-    if (!member.ok && member.status !== 409 && member.status !== 405) {
-      log('warn', 'forge_org_provision_failed', {
-        userId: user.id,
-        org,
-        step: 'membership',
-        status: member.status,
-      });
-      return null;
-    }
-
-    await setForgeOrg(getSql(), user.id, org);
-    log('info', 'forge_org_provisioned', { userId: user.id, org });
-    return org;
-  } catch (error) {
-    log('warn', 'forge_org_provision_failed', {
-      userId: user.id,
-      org,
-      step: 'request',
-      message: error instanceof Error ? error.message : String(error),
-    });
-    return null;
   }
 }
 
@@ -270,6 +221,9 @@ function clearSessionCookie(c: AuthContext, config: ApiConfig): void {
 
 /** Registers `/auth/*` and `/users*` on the versioned router. */
 export function registerAuth(api: Hono<{ Variables: AuthVariables }>, config: ApiConfig): void {
+  /* -------------------------------------------------------------- OIDC */
+  registerOidc(api, config);
+
   /* -------------------------------------------------------------- sessions */
 
   api.post('/auth/login', async (c) => {
@@ -299,7 +253,9 @@ export function registerAuth(api: Hono<{ Variables: AuthVariables }>, config: Ap
     const token = getCookie(c, SESSION_COOKIE);
     if (token) await revokeSession(getSql(), token);
     clearSessionCookie(c, config);
-    return c.json({ ok: true });
+    // RP-initiated logout: the browser follows this so the Keycloak session ends too.
+    const logoutUrl = await oidcLogoutUrl(config);
+    return c.json({ ok: true, logoutUrl });
   });
 
   api.get('/auth/me', (c) => {

@@ -85,7 +85,10 @@ services:
       # published on the host, so every request arrives through the console proxy.
       FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION: 'true'
       FORGEJO__security__REVERSE_PROXY_AUTHENTICATION_USER: X-WebAuth-User
-      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: '*'
+      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: '172.16.0.0/12,127.0.0.0/8,::1/128'
+      # Fallback identity path (ADR-058): when OIDC discovery is unavailable the proxy's
+      # trusted header auto-registers the console user. Native OIDC remains preferred.
+      FORGEJO__service__ENABLE_REVERSE_PROXY_AUTO_REGISTRATION: 'true'
       FORGEJO__service__DISABLE_REGISTRATION: 'true'
       FORGEJO__actions__ENABLED: 'false'
     ports:
@@ -110,69 +113,74 @@ services:
       retries: 40
       start_period: 20s
 
-  # Experiment/flag provider (spec `experiments`, ADR-056). GrowthBook is open source and
-  # self-hosted here like the forge: a front-end (3000) and an API (3100) with its own
-  # MongoDB. GrowthBook does not support subpath hosting, so both ports are published on
-  # localhost and the console menu links to the front-end directly. Cookies work because
-  # app and API share the `localhost` site (different ports).
-  growthbook-db:
-    image: mongo:7
+  # Single identity provider (spec `console-auth` › OIDC sign-in, ADR-058). The realm is
+  # imported from `keycloak/realm-factory.json` on first start: clients `factory-console`,
+  # `forgejo` and `flipt`, groups `factory-admins`/`factory-members`, and a seeded admin
+  # (`admin@factory.local`). Local-development secrets live in the import file; production
+  # must rotate them. `KC_HOSTNAME_BACKCHANNEL_DYNAMIC` keeps the public issuer while the
+  # api/worker/forge/flipt reach token + JWKS endpoints by service name.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.2
+    command: ['start-dev', '--import-realm']
     environment:
-      MONGO_INITDB_ROOT_USERNAME: growthbook
-      MONGO_INITDB_ROOT_PASSWORD: ${GROWTHBOOK_MONGO_PASSWORD:-growthbook}
-    volumes:
-      - growthbook-mongo:/data/db
-    healthcheck:
-      test:
-        [
-          'CMD',
-          'mongosh',
-          '--quiet',
-          '--eval',
-          "db.adminCommand('ping').ok",
-        ]
-      interval: 5s
-      timeout: 5s
-      retries: 40
-      start_period: 10s
-
-  growthbook:
-    image: growthbook/growthbook:5.2.0
-    environment:
-      MONGODB_URI: mongodb://growthbook:${GROWTHBOOK_MONGO_PASSWORD:-growthbook}@growthbook-db:27017/growthbook?authSource=admin
-      # Public origins the browser uses; the factory calls the API on the compose network
-      # at http://growthbook:3100 (GROWTHBOOK_API_HOST).
-      APP_ORIGIN: ${GROWTHBOOK_APP_ORIGIN:-http://localhost:3100}
-      API_HOST: ${GROWTHBOOK_API_ORIGIN:-http://localhost:3101}
-      NODE_ENV: production
-      JWT_SECRET: ${GROWTHBOOK_JWT_SECRET:-local-growthbook-jwt-secret-change-me}
-      ENCRYPTION_KEY: ${GROWTHBOOK_ENCRYPTION_KEY:-local-growthbook-encryption-key-change-me}
-      DISABLE_TELEMETRY: 'true'
-      UPLOAD_METHOD: local
-      # The console is the only intended reader of the flag UI in local dev.
-      API_RATE_LIMIT_MAX: ${GROWTHBOOK_API_RATE_LIMIT_MAX:-120}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: factory
+      KC_DB_PASSWORD: factory
+      KC_HOSTNAME: ${KC_HOSTNAME:-http://keycloak.localhost:8081}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
+      KC_HTTP_ENABLED: 'true'
+      KC_HEALTH_ENABLED: 'true'
+      KC_METRICS_ENABLED: 'false'
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-factory-admin}
     ports:
-      # Front-end and API must be unique ports on the same domain (GrowthBook requirement).
-      - '3100:3000'
-      - '3101:3100'
+      - '8081:8080'
     volumes:
-      - growthbook-uploads:/usr/local/src/app/packages/back-end/uploads
+      - ./keycloak:/opt/keycloak/data/import:ro
     depends_on:
-      growthbook-db:
+      postgres:
         condition: service_healthy
     healthcheck:
-      # The image is distroless (no shell/curl); node is on PATH.
-      test:
-        [
-          'CMD',
-          'node',
-          '-e',
-          "fetch('http://127.0.0.1:3100/healthcheck').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
-        ]
+      # The image has no curl/wget; bash's /dev/tcp is enough to prove the HTTP port is up.
+      test: ['CMD-SHELL', 'bash -c "exec 3<>/dev/tcp/127.0.0.1/8080" || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  # Flag provider (spec `experiments`, ADR-057). Flipt v1 with SQLite, OIDC through
+  # Keycloak for humans and a static token for the factory. The UI is opened on its own
+  # localhost origin; the factory calls `http://flipt:8080` on the compose network.
+  flipt:
+    image: flipt/flipt:v1.48.0
+    # The binary reads `--config`; the image's default is /etc/flipt/config/default.yml.
+    command: ['/flipt', '--config', '/etc/flipt/config.yml']
+    environment:
+      FLIPT_CONFIG: /etc/flipt/config.yml
+      # Local-development values; override in `.env` for anything shared.
+      FLIPT_AUTHENTICATION_METHODS_TOKEN_BOOTSTRAP_TOKEN: ${FLIPT_API_TOKEN:-factory-flipt-local-token}
+      FLIPT_AUTHENTICATION_METHODS_OIDC_PROVIDERS_KEYCLOAK_CLIENT_SECRET: ${FLIPT_OIDC_CLIENT_SECRET:-factory-flipt-local-secret}
+    ports:
+      - '3102:8080'
+      - '9100:9000'
+    volumes:
+      - ./flipt/config.yml:/etc/flipt/config.yml:ro
+      - flipt-data:/var/opt/flipt
+    extra_hosts:
+      # Flipt compares `issuer_url` to the discovered issuer and needs the public hostname.
+      # `*.localhost` resolves to loopback in browsers; containers reach the published port
+      # through the host gateway.
+      - 'keycloak.localhost:host-gateway'
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1']
       interval: 5s
       timeout: 5s
       retries: 40
-      start_period: 20s
+      start_period: 15s
 
   # S3-compatible artifact store (ADR-047). LOCAL DEVELOPMENT ONLY: the published S3 and
   # console ports are for inspecting objects from the host; production deployments must put
@@ -235,14 +243,29 @@ services:
       REPO_ROOT: /repo
       RUNS_DIR: /app/runs
       DEFAULT_FACTORY: ${DEFAULT_FACTORY:-example}
-      # Experiment provider (spec `experiments`, ADR-056). Values come from the bootstrap
+      # Flag provider (spec `experiments`, ADR-057). Values come from the bootstrap
       # script's `.env`; the API resolves secret *names* from the registry/environment.
-      GROWTHBOOK_API_HOST: ${GROWTHBOOK_API_HOST:-http://growthbook:3100}
-      GROWTHBOOK_API_KEY: ${GROWTHBOOK_API_KEY:-}
-      GROWTHBOOK_SDK_KEY: ${GROWTHBOOK_SDK_KEY:-}
-      GROWTHBOOK_PROJECT: ${GROWTHBOOK_PROJECT:-}
-      GROWTHBOOK_ENVIRONMENT: ${GROWTHBOOK_ENVIRONMENT:-production}
-      GROWTHBOOK_OWNER: ${GROWTHBOOK_OWNER:-admin@factory.local}
+      FLIPT_API_URL: ${FLIPT_API_URL:-http://flipt:8080}
+      FLIPT_API_TOKEN: ${FLIPT_API_TOKEN:-factory-flipt-local-token}
+      FLIPT_NAMESPACE: ${FLIPT_NAMESPACE:-factory}
+      FLIPT_ENVIRONMENT: ${FLIPT_ENVIRONMENT:-production}
+      FLIPT_PUBLIC_URL: ${FLIPT_PUBLIC_URL:-http://localhost:3102}
+      FLIPT_ENABLED: ${FLIPT_ENABLED:-1}
+      # App-facing experiment ingest (change `add-experiment-outcomes-and-cleanup`). Local
+      # development value; rotate it before exposing the API.
+      EXPERIMENT_INGEST_TOKEN: ${EXPERIMENT_INGEST_TOKEN:-factory-experiment-ingest-token}
+      EXPERIMENT_HASH_SALT: ${EXPERIMENT_HASH_SALT:-factory-experiment}
+      # Single identity provider (spec `console-auth` › OIDC sign-in, ADR-058).
+      # Discovery/JWKS are reached by service name; the issuer is the browser-facing URL.
+      OIDC_ENABLED: ${OIDC_ENABLED:-1}
+      OIDC_ISSUER: ${OIDC_ISSUER:-http://keycloak.localhost:8081/realms/factory}
+      OIDC_DISCOVERY_URL: ${OIDC_DISCOVERY_URL:-http://keycloak:8080/realms/factory/.well-known/openid-configuration}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-factory-console}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-factory-console-local-secret}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://localhost:3000/api/v1/auth/oidc/callback}
+      OIDC_POST_LOGOUT_REDIRECT_URI: ${OIDC_POST_LOGOUT_REDIRECT_URI:-http://localhost:3000/login}
+      OIDC_ADMIN_GROUP: ${OIDC_ADMIN_GROUP:-factory-admins}
+      OIDC_AUTO_PROVISION: ${OIDC_AUTO_PROVISION:-1}
       # Model references (ADR-028): definitions declare env:FACTORY_* and these values
       # decide which model the operator's provider serves. Never hardcoded in git.
       FACTORY_MODEL: ${FACTORY_MODEL:-best_llm}
@@ -393,10 +416,10 @@ services:
       FORGEJO_URL: ${FORGEJO_URL:-http://forgejo:3000}
       FORGEJO_ADMIN_USER: ${FORGEJO_ADMIN_USER:-factory}
       FORGEJO_ENABLED: ${FORGEJO_ENABLED:-1}
-      # GrowthBook lives on its own localhost ports (no subpath support); the menu links to
-      # the front-end. `GROWTHBOOK_ENABLED=0` hides the External toolkit entry.
-      GROWTHBOOK_ENABLED: ${GROWTHBOOK_ENABLED:-1}
-      GROWTHBOOK_PUBLIC_URL: ${GROWTHBOOK_PUBLIC_URL:-http://localhost:3100}
+      # Flag provider lives on its own localhost origin (no subpath); the menu links to it.
+      # `FLIPT_ENABLED=0` hides the External toolkit entry.
+      FLIPT_ENABLED: ${FLIPT_ENABLED:-1}
+      FLIPT_PUBLIC_URL: ${FLIPT_PUBLIC_URL:-http://localhost:3102}
       # Console auth (change `add-console-auth`): the console redirects unauthenticated
       # visitors to /login and forwards the `factory_session` cookie. LOCAL DEV ONLY —
       # the bootstrap credentials live in the api service above.
@@ -434,14 +457,14 @@ services:
       REPO_ROOT: /repo
       RUNS_DIR: /app/runs
       PROXY_PUBLIC_URL: ${PROXY_PUBLIC_URL:-http://host.docker.internal:8080/v1}
-      # Experiment provider (spec `experiments`, ADR-056); the worker calls GrowthBook on
-      # the compose network and resolves the secret names from its environment.
-      GROWTHBOOK_API_HOST: ${GROWTHBOOK_API_HOST:-http://growthbook:3100}
-      GROWTHBOOK_API_KEY: ${GROWTHBOOK_API_KEY:-}
-      GROWTHBOOK_SDK_KEY: ${GROWTHBOOK_SDK_KEY:-}
-      GROWTHBOOK_PROJECT: ${GROWTHBOOK_PROJECT:-}
-      GROWTHBOOK_ENVIRONMENT: ${GROWTHBOOK_ENVIRONMENT:-production}
-      GROWTHBOOK_OWNER: ${GROWTHBOOK_OWNER:-admin@factory.local}
+      # Flag provider (spec `experiments`, ADR-057); the worker calls Flipt on the compose
+      # network and resolves the secret names from its environment.
+      FLIPT_API_URL: ${FLIPT_API_URL:-http://flipt:8080}
+      FLIPT_API_TOKEN: ${FLIPT_API_TOKEN:-factory-flipt-local-token}
+      FLIPT_NAMESPACE: ${FLIPT_NAMESPACE:-factory}
+      FLIPT_ENVIRONMENT: ${FLIPT_ENVIRONMENT:-production}
+      FLIPT_PUBLIC_URL: ${FLIPT_PUBLIC_URL:-http://localhost:3102}
+      EXPERIMENT_HASH_SALT: ${EXPERIMENT_HASH_SALT:-factory-experiment}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-http://127.0.0.1:8080/internal/stub-model/v1}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-sk-provider-secret}
       RUNNER_BACKEND: ${RUNNER_BACKEND:-docker}
@@ -576,8 +599,7 @@ volumes:
   forgejo-data:
   rustfs-data:
   rustfs-logs:
-  growthbook-mongo:
-  growthbook-uploads:
+  flipt-data:
 
 networks:
   # Sandboxes only. Kept off the default network so a run cannot reach Postgres, Temporal

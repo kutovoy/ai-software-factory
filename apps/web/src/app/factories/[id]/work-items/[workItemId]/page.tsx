@@ -543,12 +543,10 @@ function validationStatusTone(
  * a value, and it is omitted entirely when the item has no experiment events.
  */
 function ExperimentCard({ experiment }: { experiment: ExperimentEvidenceView }) {
-  const publicUrl = (process.env.GROWTHBOOK_PUBLIC_URL ?? 'http://localhost:3100').replace(
-    /\/+$/,
-    '',
-  );
+  const publicUrl = (process.env.FLIPT_PUBLIC_URL ?? 'http://localhost:3102').replace(/\/+$/, '');
+  const namespace = process.env.FLIPT_NAMESPACE ?? 'factory';
   const featureHref = experiment.flag
-    ? `${publicUrl}/features/${encodeURIComponent(experiment.flag)}`
+    ? `${publicUrl}/namespaces/${encodeURIComponent(namespace)}/flags/${encodeURIComponent(experiment.flag)}`
     : null;
   const createdLabel =
     experiment.created === true ? 'created' : experiment.created === false ? 'reused' : null;
@@ -614,8 +612,100 @@ function ExperimentCard({ experiment }: { experiment: ExperimentEvidenceView }) 
               data-testid="work-item-experiment-link"
               className="font-medium text-sky-700 underline decoration-sky-200 underline-offset-2"
             >
-              Open the feature in GrowthBook ↗
+              Open the flag in Flipt ↗
             </a>
+          </p>
+        ) : null}
+
+        {experiment.result ? (
+          <div
+            data-testid="work-item-experiment-result"
+            data-sample-status={experiment.result.sampleStatus ?? 'unknown'}
+            data-guardrail-status={experiment.result.guardrail?.status ?? 'none'}
+            className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+          >
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-semibold">Result</span>
+              <span>
+                sample{' '}
+                <span className="font-mono" data-testid="experiment-sample-status">
+                  {experiment.result.sampleStatus ?? 'unknown'}
+                </span>{' '}
+                (min {experiment.result.minSample ?? 'n/a'})
+              </span>
+              <span>
+                p-value{' '}
+                <span className="font-mono">
+                  {experiment.result.pValue === null
+                    ? 'n/a'
+                    : experiment.result.pValue.toFixed(4)}
+                </span>
+              </span>
+              <span>
+                significant{' '}
+                <span className="font-mono">
+                  {experiment.result.significant === null
+                    ? 'unknown'
+                    : experiment.result.significant
+                      ? 'yes'
+                      : 'no'}
+                </span>
+              </span>
+              {experiment.result.guardrail ? (
+                <span>
+                  guardrail{' '}
+                  <span className="font-mono">{experiment.result.guardrail.metric}</span>{' '}
+                  <span className="font-mono" data-testid="experiment-guardrail-status">
+                    {experiment.result.guardrail.status}
+                  </span>
+                </span>
+              ) : null}
+            </p>
+            <ul className="space-y-1">
+              {experiment.result.variants.map((variant) => (
+                <li key={variant.key} data-testid={`experiment-variant-${variant.key}`}>
+                  <span className="font-mono">{variant.key}</span>: n=
+                  {variant.exposures ?? 'n/a'} ·{' '}
+                  {experiment.result?.metricType === 'conversion'
+                    ? `rate ${variant.rate === null ? 'n/a' : `${(variant.rate * 100).toFixed(1)}%`} (CI ${
+                        variant.ciLow === null || variant.ciHigh === null
+                          ? 'n/a'
+                          : `${(variant.ciLow * 100).toFixed(1)}–${(variant.ciHigh * 100).toFixed(1)}%`
+                      })`
+                    : `mean ${variant.mean === null ? 'n/a' : variant.mean.toFixed(2)}`}
+                  {variant.guardrailStatus ? ` · guardrail ${variant.guardrailStatus}` : ''}
+                </li>
+              ))}
+            </ul>
+            {experiment.result.note ? (
+              <p data-testid="experiment-result-note" className="text-amber-800">
+                {experiment.result.note}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <p data-testid="work-item-experiment-no-result" className="text-xs text-slate-500">
+            No deterministic result recorded yet; the result appears at the review gate.
+          </p>
+        )}
+
+        {experiment.cleanup ? (
+          <p data-testid="work-item-experiment-cleanup-state" className="text-xs text-slate-600">
+            {experiment.cleanup.cleanedAt ? (
+              <>
+                flag cleaned{' '}
+                <span className="font-mono">{formatDateTime(experiment.cleanup.cleanedAt)}</span>
+                {experiment.cleanup.disabled === true ? ' · disabled' : ' · not disabled'}
+                {experiment.cleanup.note ? ` · ${experiment.cleanup.note}` : ''}
+              </>
+            ) : (
+              <>
+                cleanup due{' '}
+                <span className="font-mono">
+                  {experiment.cleanup.dueAt ? formatDateTime(experiment.cleanup.dueAt) : 'unknown'}
+                </span>
+              </>
+            )}
           </p>
         ) : null}
 

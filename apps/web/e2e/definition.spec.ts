@@ -137,11 +137,11 @@ test('gates page keeps a lights-on factory explicit about human touchpoints', as
 });
 
 /**
- * `web-console` spec: "External toolkit menu". Forgejo and GrowthBook are grouped in the
- * left rail instead of a single forge link. GrowthBook cannot be served under a subpath, so
- * its entry opens the published front-end in a new tab rather than a proxied console route.
+ * `web-console` spec: "External toolkit menu". Forgejo and Flipt are grouped in the
+ * left rail instead of a single forge link. Flipt cannot be served under a subpath, so
+ * its entry opens the published origin in a new tab rather than a proxied console route.
  */
-test('the External toolkit group links to Forgejo and GrowthBook', async ({ page }) => {
+test('the External toolkit group links to Forgejo and Flipt', async ({ page }) => {
   await page.goto(await factoryPage(page.request, 'example', 'definition'));
 
   const toolkit = page.getByTestId('nav-toolkit');
@@ -153,8 +153,8 @@ test('the External toolkit group links to Forgejo and GrowthBook', async ({ page
   await expect(forgejo).toHaveAttribute('href', '/extras/forgejo/');
   await expect(forgejo).toHaveAttribute('target', '_blank');
 
-  const growthbook = page.getByTestId('nav-growthbook');
-  await expect(growthbook).toBeVisible();
-  await expect(growthbook).toHaveAttribute('href', 'http://localhost:3100');
-  await expect(growthbook).toHaveAttribute('target', '_blank');
+  const flipt = page.getByTestId('nav-flipt');
+  await expect(flipt).toBeVisible();
+  await expect(flipt).toHaveAttribute('href', 'http://localhost:3102');
+  await expect(flipt).toHaveAttribute('target', '_blank');
 });

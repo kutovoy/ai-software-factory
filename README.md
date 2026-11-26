@@ -39,6 +39,22 @@ This project is that factory, built to be **self-hosted, inspectable and yours**
 
 Short, dated highlights of user-visible changes. Full detail lives in `docs/STATUS.md`.
 
+- **2026-11-26 — Verification, readiness and compounding hardening.** A `regression` validation tier requires a
+  pre-patch proof when a patch changes a test file: a test that already passes before the fix stops the verify
+  gate (`regression.missing`), as does a test that still fails or a command that cannot run. Comprehension debt
+  now gates autonomy: unreviewed modules must be cleared or explicitly overridden. Review capacity is applied
+  to automation dispatch, not just autonomy widening. `GET /api/v1/factories/{id}/decision-graph` reconstructs
+  mission → work item → gates → PR → merge → experiment. Failed gates propose deterministic `lesson.proposed`
+  evidence; benchmark-driven routing ranks measured harness/model results by pass rate then cost; an opt-in
+  nightly maintenance automation stays within the low-risk slop budget and is reverted by the merge queue on red.
+- **2026-11-26 — Keycloak SSO and Flipt flags.** Keycloak is now the single identity provider for the console,
+  Forgejo and Flipt: one login covers all three, with no password sync. The console supports OIDC sign-in
+  (authorization code + PKCE, verified email, admin group), local password stays break-glass, and logout is
+  RP-initiated. Flipt replaces GrowthBook for flag assignment: a factory declaring `experiments.provider: flipt`
+  gets a real boolean flag before the loop, an evaluation by Keycloak `sub`, `experiment.*` events, the flag in
+  the stage prompt/PR body and an experiment card linking into Flipt. Legacy `growthbook` definitions validate
+  but record `provider_not_supported`. Forgejo auto-registers the console identity through the trusted proxy
+  header and also offers native Keycloak OIDC. The `hello-nextjs` cycle asserts the Flipt flag evaluates `true`.
 - **2026-11-25 — GrowthBook experiments, self-hosted.** Compose now runs GrowthBook next to the forge;
   `bash scripts/growthbook-bootstrap.sh` provisions its admin, API key, project, SDK connection and secret
   names. A factory that declares `experiments.provider: growthbook` gets a real boolean flag before the loop,
@@ -160,13 +176,15 @@ interactions per PR, cost per accepted change, signal-to-production cycle time, 
 with `null` + reason rather than fabricated numbers.
 
 ### Experiments
-Factories may declare a self-hosted **GrowthBook** provider (`experiments.provider: growthbook`) with secret
-names for its API and SDK keys. Before the loop the factory ensures a boolean flag exists, enables it in the
-target environment, evaluates it through the SDK payload and records `experiment.flag_created` /
-`experiment.flag_evaluated` / `experiment.failed`. The flag and value are carried into the stage prompt and the
-pull-request body, and work-item detail shows the flag with a link into GrowthBook. A declared provider with an
-unresolvable secret fails honestly instead of inventing a flag. GrowthBook runs as a compose service and is
-linked from the **External toolkit** menu next to Forgejo.
+Factories may declare a self-hosted **Flipt** provider (`experiments.provider: flipt`) with a secret name for
+its service token. Before the loop the factory ensures a boolean flag exists in the configured namespace,
+evaluates it with a stable entity id (the Keycloak `sub`, else a user/work-item id) and records
+`experiment.flag_created` / `experiment.flag_evaluated` / `experiment.failed`. The flag and value are carried
+into the stage prompt and the pull-request body, and work-item detail shows the flag with a link into Flipt. A
+declared provider with an unresolvable token fails honestly instead of inventing a flag. Flipt runs as a
+compose service, signs humans in through Keycloak and is linked from the **External toolkit** menu next to
+Forgejo. Legacy `growthbook` definitions still validate but are not called: the loop records
+`provider_not_supported`.
 
 ### Retention and quotas
 Run evidence has a bounded lifecycle: the worker sweeps terminal runs older than a configurable age beyond the
@@ -219,10 +237,11 @@ automatic rollback. Lessons live per factory, with opt-in promotion.
 
 ### Local forge
 The stack ships **Forgejo** at `/extras/forgejo` so PR links resolve. The console proxy asserts the signed-in
-user (admin fallback when auth is off), and each user gets a personal organization `u-<username>`; external
-OIDC group→org mappings are reserved for Phase 6c. Git also works over SSH on `localhost:2222` (host keys persist
-in the `forgejo-data` volume), and an optional Caddy mode serves the forge on `:3001` with websocket upgrades.
-Forgejo and GrowthBook share an **External toolkit** group in the left rail.
+user (admin fallback when auth is off), and each user gets a personal organization `u-<username>`. Forgejo also
+accepts a native Keycloak OIDC source; reserved route-like names (`admin`, `login`, …) are mapped to
+`factory-<name>` so auto-registration works. Git also works over SSH on `localhost:2222` (host keys persist in
+the `forgejo-data` volume), and an optional Caddy mode serves the forge on `:3001` with websocket upgrades.
+Forgejo and Flipt share an **External toolkit** group in the left rail, and Keycloak provides the shared login.
 
 ### Console
 One event renderer for chat and factory runs, runs and work items with live SSE, an inbox for gates,
@@ -291,9 +310,11 @@ docker compose up -d --build
 ```
 
 The console redirects to `/login`. Compose bootstraps the admin from `FACTORY_ADMIN_EMAIL` /
-`FACTORY_ADMIN_PASSWORD` (defaults `admin@factory.local` / `factory-admin`). These are **local development
-credentials**, checked into git for the demo — override both and set `AUTH_COOKIE_SECURE=1` before exposing
-the console. Set `AUTH_REQUIRED=0` to run as the implicit local user.
+`FACTORY_ADMIN_PASSWORD` (defaults `admin@factory.local` / `factory-admin`) and offers **Sign in with Keycloak**
+(`admin@factory.local` / `factory-admin` in the imported realm). These are **local development credentials**,
+checked into git for the demo — override both and set `AUTH_COOKIE_SECURE=1` before exposing the console. Set
+`AUTH_REQUIRED=0` to run as the implicit local user, or `OIDC_ENABLED=0` to hide OIDC and use the password
+form only.
 
 | Service | URL |
 |---|---|
@@ -302,8 +323,8 @@ the console. Set `AUTH_REQUIRED=0` to run as the implicit local user.
 | OpenAPI + Swagger UI | http://localhost:3000/help/api |
 | Local forge | http://localhost:3000/extras/forgejo/ |
 | Local forge (SSH) | `ssh://git@localhost:2222/<org>/<repo>.git` |
-| GrowthBook (flags/experiments) | http://localhost:3100 |
-| GrowthBook API | http://localhost:3101/api |
+| Keycloak (identity) | http://keycloak.localhost:8081 |
+| Flipt (flags) | http://localhost:3102 |
 | Temporal UI | http://localhost:8233 |
 
 Verify without credentials (fake harness + fake forge):
@@ -321,17 +342,17 @@ bash scripts/forgejo-bootstrap.sh
 It provisions the admin, an API token (written to `.env` only), and the `acme/hello-nextjs` repository, then
 restarts the API and worker.
 
-Provision the self-hosted experiment provider:
+Provision the self-hosted flag provider:
 
 ```bash
-bash scripts/growthbook-bootstrap.sh
+bash scripts/flipt-bootstrap.sh
 ```
 
-It creates the GrowthBook admin (default `admin@factory.local` / `factory-growthbook-admin`), an admin API
-key, the project, the `production` environment and a `nodejs` SDK connection, writes the values to `.env`
-only, registers the `GROWTHBOOK_API_KEY` / `GROWTHBOOK_SDK_KEY` secret names, and restarts the API and worker.
-Both scripts are idempotent. GrowthBook is local-development infrastructure: change its credentials and put
-it behind TLS before exposing it.
+It waits for Flipt, ensures the `factory` namespace, writes `FLIPT_API_URL` / `FLIPT_PUBLIC_URL` /
+`FLIPT_NAMESPACE` / `FLIPT_ENVIRONMENT` / `FLIPT_API_TOKEN` to `.env` only, registers the `FLIPT_API_TOKEN`
+secret name, and restarts the API and worker. Both scripts are idempotent. Keycloak and Flipt are
+local-development infrastructure: rotate the realm client secrets and the static token, and put them behind
+TLS before exposing them.
 
 Git over SSH works out of the box on the published port — clone URLs are
 `ssh://git@localhost:2222/acme/hello-nextjs.git`. No key is seeded: add yours in

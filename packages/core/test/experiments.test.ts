@@ -93,7 +93,19 @@ describe('experiments config', () => {
       'launchdarkly',
       'generic',
       'growthbook',
+      'flipt',
     ]);
+  });
+
+  it('accepts a Flipt block with an API secret name and overrides', () => {
+    const parsed = experimentsConfigSchema.parse({
+      provider: 'flipt',
+      apiKeySecret: 'FLIPT_API_TOKEN',
+      project: 'factory',
+    });
+    expect(parsed.provider).toBe('flipt');
+    expect(parsed.apiKeySecret).toBe('FLIPT_API_TOKEN');
+    expect(parsed.project).toBe('factory');
   });
 
   it('accepts a GrowthBook block with API/SDK secret names and overrides', () => {
@@ -253,12 +265,12 @@ describe('resolveExperimentsConfig', () => {
 describe('experimentFlagId', () => {
   it('prefixes a slug derived from the title', () => {
     expect(experimentFlagId('factory_', 'Checkout v2')).toBe('factory_checkout_v2');
-    expect(experimentFlagId('hello_nextjs_', 'Hello Next.js')).toBe('hello_nextjs_hello_next.js');
+    expect(experimentFlagId('hello_nextjs_', 'Hello Next.js')).toBe('hello_nextjs_hello_next_js');
   });
 
   it('sanitizes punctuation, keeps the allowed alphabet and collapses repeats', () => {
     expect(experimentFlagId('factory_', 'Checkout v2: cart|flow!')).toBe(
-      'factory_checkout_v2:_cart|flow',
+      'factory_checkout_v2_cart_flow',
     );
     expect(experimentFlagId('factory_', 'a___b   c')).toBe('factory_a_b_c');
     expect(experimentFlagId('factory_', '  leading and trailing  ')).toBe(

@@ -248,10 +248,48 @@ export interface ExperimentFailureView {
   at: string | null;
 }
 
+export interface ExperimentVariantView {
+  key: string;
+  weight: number | null;
+  exposures: number | null;
+  outcomes: number | null;
+  rate: number | null;
+  ciLow: number | null;
+  ciHigh: number | null;
+  mean: number | null;
+  guardrailValue: number | null;
+  guardrailStatus: string | null;
+}
+
+export interface ExperimentResultView {
+  metricType: string | null;
+  sampleStatus: string | null;
+  minSample: number | null;
+  pValue: number | null;
+  significant: boolean | null;
+  note: string | null;
+  evaluatedAt: string | null;
+  variants: ExperimentVariantView[];
+  guardrail: {
+    metric: string;
+    status: string;
+    max: number | null;
+    min: number | null;
+    advisory: string | null;
+  } | null;
+}
+
+export interface ExperimentCleanupView {
+  dueAt: string | null;
+  cleanedAt: string | null;
+  disabled: boolean | null;
+  note: string | null;
+}
+
 /**
- * Recorded experiment evidence for a work item (`factory-loop` spec: flag lifecycle).
- * Built only from `experiment.flag_created`, `experiment.flag_evaluated` and
- * `experiment.failed`; absent events leave fields null instead of inventing a flag or a value.
+ * Recorded experiment evidence for a work item (`factory-loop` spec: flag lifecycle and
+ * deterministic result). Built only from `experiment.*` events; absent events leave fields
+ * null instead of inventing a flag, a value or a result.
  */
 export interface ExperimentEvidenceView {
   provider: string | null;
@@ -266,6 +304,8 @@ export interface ExperimentEvidenceView {
   value: boolean | null;
   enabled: boolean | null;
   failure: ExperimentFailureView | null;
+  result: ExperimentResultView | null;
+  cleanup: ExperimentCleanupView | null;
   at: string | null;
 }
 
@@ -273,6 +313,11 @@ const EXPERIMENT_EVENT_TYPES = [
   'experiment.flag_created',
   'experiment.flag_evaluated',
   'experiment.failed',
+  'experiment.exposure',
+  'experiment.outcome',
+  'experiment.result',
+  'experiment.cleanup_due',
+  'experiment.cleaned',
 ] as const;
 
 /**
@@ -317,6 +362,12 @@ export function experimentEvidence(events: WorkItemEvent[]): ExperimentEvidenceV
       ? evaluatedEvent.payload.enabled
       : null;
 
+  const resultEvent = [...events].reverse().find((event) => event.type === 'experiment.result');
+  const cleanupDueEvent = [...events]
+    .reverse()
+    .find((event) => event.type === 'experiment.cleanup_due');
+  const cleanedEvent = [...events].reverse().find((event) => event.type === 'experiment.cleaned');
+
   return {
     provider,
     flag:
@@ -331,7 +382,11 @@ export function experimentEvidence(events: WorkItemEvent[]): ExperimentEvidenceV
     apiHost: stringOf(createdEvent?.payload.apiHost) || null,
     project: stringOf(createdEvent?.payload.project) || null,
     created,
-    cleanupDueAt: stringOf(createdEvent?.payload.cleanupDueAt) || null,
+    cleanupDueAt:
+      stringOf(cleanedEvent?.payload.dueAt) ||
+      stringOf(cleanupDueEvent?.payload.dueAt) ||
+      stringOf(createdEvent?.payload.cleanupDueAt) ||
+      null,
     value: evaluatedValue,
     enabled: evaluatedEnabled,
     failure:
@@ -343,7 +398,66 @@ export function experimentEvidence(events: WorkItemEvent[]): ExperimentEvidenceV
             at: failedEvent.createdAt,
           }
         : null,
+    result: resultEvent ? parseExperimentResult(resultEvent.payload) : null,
+    cleanup: parseExperimentCleanup(cleanupDueEvent?.payload, cleanedEvent?.payload),
     at: newest.createdAt,
+  };
+}
+
+/** Defensive parse of an `experiment.result` payload; unknown fields stay null. */
+function parseExperimentResult(payload: Record<string, unknown>): ExperimentResultView {
+  const variants = Array.isArray(payload.variants)
+    ? payload.variants.map((entry) => {
+        const record = recordOf(entry);
+        const ci = recordOf(record.ci);
+        return {
+          key: stringOf(record.key),
+          weight: numberOf(record.weight),
+          exposures: numberOf(record.exposures),
+          outcomes: numberOf(record.outcomes),
+          rate: numberOf(record.rate),
+          ciLow: numberOf(ci.low),
+          ciHigh: numberOf(ci.high),
+          mean: numberOf(record.mean),
+          guardrailValue: numberOf(record.guardrailValue),
+          guardrailStatus: stringOf(record.guardrailStatus) || null,
+        };
+      })
+    : [];
+  const guardrail = recordOf(payload.guardrail);
+  return {
+    metricType: stringOf(payload.metricType) || null,
+    sampleStatus: stringOf(payload.sampleStatus) || null,
+    minSample: numberOf(payload.minSample),
+    pValue: numberOf(payload.pValue),
+    significant: typeof payload.significant === 'boolean' ? payload.significant : null,
+    note: stringOf(payload.note) || null,
+    evaluatedAt: stringOf(payload.evaluatedAt) || null,
+    variants,
+    guardrail:
+      typeof payload.guardrail === 'object' && payload.guardrail !== null
+        ? {
+            metric: stringOf(guardrail.metric) || 'unknown',
+            status: stringOf(guardrail.status) || 'unknown',
+            max: numberOf(guardrail.max),
+            min: numberOf(guardrail.min),
+            advisory: stringOf(guardrail.advisory) || null,
+          }
+        : null,
+  };
+}
+
+/** Cleanup due/cleaned projection; both events may be absent. */
+function parseExperimentCleanup(
+  due: Record<string, unknown> | undefined,
+  cleaned: Record<string, unknown> | undefined,
+): ExperimentCleanupView | null {
+  if (!due && !cleaned) return null;
+  return {
+    dueAt: stringOf(cleaned?.dueAt) || stringOf(due?.dueAt) || null,
+    cleanedAt: stringOf(cleaned?.archivedAt) || null,
+    disabled: typeof cleaned?.disabled === 'boolean' ? cleaned.disabled : null,
+    note: stringOf(cleaned?.note) || null,
   };
 }
 

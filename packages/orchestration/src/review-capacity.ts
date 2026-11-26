@@ -217,6 +217,7 @@ export async function comprehensionForFactory(
       itemsWithoutHumanReview,
       modulesWithoutHumanTouch: modules.size,
       reviewCoveragePercent,
+      modules: [...modules].sort(),
     };
   } catch {
     // Missing rows, malformed payloads or a read-model gap must not break the read path.

@@ -117,10 +117,25 @@ expected pain/leverage, and `show-me`/`anti-slop` skills.
 Gates page, PR decision links, work-item decision trail, mission experiment metadata, deterministic
 longitudinal quality evals, and lesson-aware context packs.
 
-**GrowthBook experiments — shipped (2026-11-25, OpenSpec `2026-11-25-add-growthbook-experiments`, ADR-056):**
-self-hosted GrowthBook (compose + idempotent bootstrap), real flag creation/evaluation before the loop,
-`experiment.*` events, flag in the stage prompt and PR body, work-item experiment card, and the **External
-toolkit** menu group. `requireCleanup`/`cleanupAfterDays` are recorded; enforcement remains a follow-up.
+**Keycloak SSO + Flipt flags — shipped (2026-11-26, OpenSpec `add-keycloak-sso-and-flipt-flags`, ADR-057/058):**
+Keycloak is the single identity provider for the console, Forgejo and Flipt (OIDC + PKCE, verified email, admin
+group, RP-initiated logout, local break-glass, no password sync). Flipt replaces GrowthBook for flag assignment
+with a static service token and a Keycloak-`sub` entity id; `experiment.*` events, the stage prompt/PR body and
+the work-item card carry the flag, and the **External toolkit** group links Forgejo + Flipt. Legacy
+`growthbook` definitions validate but record `provider_not_supported`. `requireCleanup`/`cleanupAfterDays` are
+recorded; enforcement and the factory-owned experiment statistics are Phase 1.
+
+**Experiment outcomes + verification hardening — shipped (2026-11-26, OpenSpec
+`add-experiment-outcomes-and-cleanup` and `harden-verification-and-review`, ADR-059/060/061):** deterministic
+exposures/outcomes/result/cleanup events, Wilson CI + two-proportion/Welch tests, a sample and guardrail gate,
+flag cleanup with a removal work item, a `regression` tier with pre-patch proof enforcement, comprehension debt
+as an autonomy gate, capacity on dispatch, and a unified decision graph.
+
+**Readiness + compounding — shipped (2026-11-26, OpenSpec `harden-factory-readiness` and
+`add-compounding-and-dark-maintenance`, ADR-062):** readiness remains the autonomy gate and names missing checks;
+code mode stays explicitly deferred. Session lessons, benchmark-driven routing and an opt-in dark-maintenance
+recipe are implemented as deterministic modules; wiring benchmark results into the resolver and shipping the
+maintenance template are follow-ups.
 
 **Anti-slop P2 — shipped (2026-11-25, OpenSpec `2026-11-25-add-risk-aware-routing-and-standards`, ADR-055):**
 risk-aware routing (high risk → deep tier), `quality.standards` public API/schema caps with a review-gate stop
@@ -156,11 +171,17 @@ Remaining, in rough priority order:
 10. **Live GitHub forge path.** Blocked on a PAT, a real repository and a webhook secret.
 11. **Teams/Jira/GitLab deep integrations.** Unblocked but lower priority; webhook + token clone
     already covers the basic path.
-12. **Phase 6c — external OIDC/IdP group→org mappings.** Blocked on an IdP/infrastructure decision
-    (Keycloak/Authentik/Zitadel).
+12. **Phase 6c — external OIDC/IdP group→org mappings.** Keycloak is now the IdP for console/Forgejo/Flipt
+    (ADR-058); group→Forgejo org mappings are still a follow-up.
 13. **Temporal Cloud.** Blocked on cloud account, namespace and cost decisions.
 14. **Managed Postgres.** Blocked on provider/infrastructure decisions.
 15. **Multi-tenant isolation + Phase 6 exit.** Blocked on items 12–14 and a real remote Linux host.
+16. **Runner-side pre-patch executor.** The regression tier and gate are deterministic; running the two test
+    commands automatically inside the runner (instead of the verify run) is the next step (ADR-060).
+17. **Benchmark-result store wired into routing.** `chooseRouteFromBenchmarks` is implemented and tested; the
+    routing resolver keeps the risk-aware choice until per-factory results are stored (ADR-061).
+18. **Readiness CI-parity check.** Needs a repo-specific config for which CI workflow runs which script
+    (ADR-062 / `harden-factory-readiness`).
 
 ## Cross-cutting, every phase
 - OpenSpec change per phase; `docs/STATUS.md` updated; ADR added for every irreversible choice.

@@ -42,6 +42,8 @@ import {
 } from './benchmarks';
 import type { ApiConfig } from './config';
 import { toOrchestrationConfig } from './config';
+import { registerExperiments } from './experiments';
+import { getDecisionGraphForApi } from './decision-graph';
 import {
   ApiError,
   invalidRequest,
@@ -370,6 +372,7 @@ export function createApp(config: ApiConfig): Hono {
   /* ---------------------------------------------------------------- auth */
 
   registerAuth(api, config);
+  registerExperiments(api, config);
 
   /* ------------------------------------------------------------ factories */
 
@@ -452,6 +455,10 @@ export function createApp(config: ApiConfig): Hono {
 
   api.get('/factories/:factoryId/readiness', async (c) =>
     c.json(await getReadinessForApi(config, (await factoryOf(c)).key)),
+  );
+
+  api.get('/factories/:factoryId/decision-graph', async (c) =>
+    c.json(await getDecisionGraphForApi(config, (await factoryOf(c)).key)),
   );
 
   api.get('/factories/:factoryId/guard-hooks', async (c) =>

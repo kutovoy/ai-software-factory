@@ -9,6 +9,7 @@ import {
   startChild,
 } from '@temporalio/workflow';
 import type * as activities from '../activities';
+import { extractLessons } from '@factory/evals/lessons';
 import { experimentPrBodyLine } from '../experiments/summary';
 import { selectStageRunner } from '../stage-runner';
 import type {
@@ -180,6 +181,64 @@ export async function FactoryWorkflow(
       reason,
     });
     return finish('blocked', stage, reason);
+  };
+
+  /**
+   * Experiment cleanup (change `add-experiment-outcomes-and-cleanup`): when the flag reached
+   * its cleanup window, disable it, record `experiment.cleaned` and run one removal work item
+   * as a child `FactoryWorkflow`. The child has no experiment block, so cleanup is not
+   * recursive. A provider failure is recorded by the activity; it never blocks shipping.
+   */
+  const runExperimentCleanup = async (stage: LoopStageName): Promise<void> => {
+    let cleanup: Awaited<ReturnType<typeof foreman.cleanupExperimentActivity>>;
+    try {
+      cleanup = await foreman.cleanupExperimentActivity({
+        workItemId: input.workItemId,
+        factory: input.factory,
+        factoryRoot: input.factoryRoot,
+        experiment: input.experiment ?? null,
+      });
+    } catch (error) {
+      if (isCancellation(error)) throw error;
+      return;
+    }
+    if (!cleanup) return;
+
+    const created = await foreman.createExperimentCleanupWorkItemActivity({
+      factory: input.factory,
+      ...(input.factoryId ? { factoryId: input.factoryId } : {}),
+      title: cleanup.title,
+      flag: cleanup.flag,
+      prompt: cleanup.prompt,
+      definitionCommit: input.definitionCommit,
+      definitionDirty: input.definitionDirty,
+      definitionVersion: 'stable',
+      stage: (input.stageGraph.order[0] ?? 'spec') as LoopStageName,
+      stageGraph: input.stageGraph.order as string[],
+      gates: input.gates,
+      mergePolicy: input.mergePolicy,
+    });
+
+    await executeChild(FactoryWorkflow, {
+      workflowId: created.workflowId,
+      args: [
+        {
+          ...input,
+          workItemId: created.workItemId,
+          title: created.title,
+          prompt: cleanup.prompt,
+          sourceRef: { experimentCleanup: cleanup.flag },
+          experiment: null,
+          experimentFlag: undefined,
+          experimentProvider: undefined,
+          experimentValue: undefined,
+          resume: undefined,
+          attempt: 1,
+        },
+      ],
+      workflowExecutionTimeout: '7 days',
+      workflowTaskTimeout: '30 seconds',
+    });
   };
 
   /**
@@ -455,18 +514,45 @@ export async function FactoryWorkflow(
             reports,
             minReviewers: node.reviewers,
           });
-          reviewVerdict = verdict;
+
+          // Deterministic experiment gate (change `add-experiment-outcomes-and-cleanup`):
+          // too little data or a breached guardrail must stop an agent approval. The result
+          // is recorded as `experiment.result`; a human gate still shows it and can waive.
+          const experimentResult = await foreman.evaluateExperimentActivity({
+            workItemId: input.workItemId,
+            factory: input.factory,
+            factoryRoot: input.factoryRoot,
+            experiment: input.experiment ?? null,
+            stage,
+          });
+          const experimentBlocked = experimentResult?.blocked === true;
+          const effectiveVerdict = experimentBlocked
+            ? {
+                ...verdict,
+                verdict: 'needs_human' as const,
+                findings: [
+                  ...verdict.findings,
+                  {
+                    reviewer: 'experiment',
+                    severity: 'blocker' as const,
+                    summary: experimentResult?.reason ?? 'experiment result is not ready',
+                  },
+                ],
+              }
+            : verdict;
+          reviewVerdict = effectiveVerdict;
 
           // Disagreement / reject / incomplete reports force a human review gate; high
           // risk and a human review policy do the same even on an approving verdict.
-          const forceHuman = verdict.verdict !== 'approve' || humanReviewPolicy;
+          const forceHuman =
+            effectiveVerdict.verdict !== 'approve' || humanReviewPolicy || experimentBlocked;
           const gateInput: StageWorkflowInput = {
             ...common,
             phase: 'gate',
             gate: forceHuman ? 'human' : node.gate,
             autoApproveAllowed: forceHuman ? false : autoApproveAllowed,
-            verdict,
-            findings: verdict.findings,
+            verdict: effectiveVerdict,
+            findings: effectiveVerdict.findings,
           };
 
           const gateResult = await executeChild(StageWorkflow, {
@@ -672,6 +758,24 @@ export async function FactoryWorkflow(
         payload: { feedback: feedback ?? null, loopCount },
       });
 
+      // Session learning (change `add-compounding-and-dark-maintenance`): a failed gate
+      // produces bounded, deterministic lessons from structured evidence. They are proposals;
+      // a human approval is what lets them enter a context pack.
+      for (const lesson of extractLessons({
+        workItemId: input.workItemId,
+        stage,
+        gateFeedback: feedback ?? null,
+        gateReason: result.gate?.reason ?? null,
+      })) {
+        await workItems.recordWorkItemEvent({
+          workItemId: input.workItemId,
+          type: 'lesson.proposed',
+          stage,
+          actor: 'foreman',
+          payload: { ...lesson },
+        });
+      }
+
       if (loopCount > input.loopLimit) {
         // Still move back one stage (the feedback is attached) so the read model shows the
         // loop count and where the item landed; then escalate to a human.
@@ -736,6 +840,7 @@ export async function FactoryWorkflow(
 
     if (stage === 'ship') {
       if (!prNumber) {
+        await runExperimentCleanup(stage);
         await workItems.setWorkItemStatusActivity({
           workItemId: input.workItemId,
           status: 'done',
@@ -746,6 +851,7 @@ export async function FactoryWorkflow(
       }
 
       if (effectiveMergePolicy === 'disabled') {
+        await runExperimentCleanup(stage);
         await workItems.setWorkItemStatusActivity({
           workItemId: input.workItemId,
           status: 'done',
@@ -815,6 +921,7 @@ export async function FactoryWorkflow(
           actor: 'foreman',
           reason: 'pull request queued for merge',
         });
+        await runExperimentCleanup(stage);
         return { ...finish('done', stage, 'pull request queued for merge', false), queued: true };
       }
 
@@ -829,6 +936,7 @@ export async function FactoryWorkflow(
         actor: 'foreman',
         reason: merged.merged ? 'shipped and merged' : 'shipped; merge did not happen',
       });
+      await runExperimentCleanup(stage);
       return finish('done', stage, merged.merged ? undefined : 'merge did not happen', merged.merged);
     }
 

@@ -9,8 +9,8 @@
 #   1b. the web console serves / (200) and renders the full nav + New Chat composer
 #   1c. the local forge (forgejo, spec `forge`) is served by the console: home + healthz +
 #       assets are 200, and every recorded forge PR link resolves through the console
-#   1d. the experiment provider (growthbook, spec `experiments`) is healthy; when an admin
-#       API key is stored in `.env`, the projects listing resolves with it
+#   1d. identity (keycloak) discovery is served; the flag provider (flipt, spec `experiments`)
+#       is healthy and, when a service token is stored in `.env`, the namespace lookup resolves
 #   2. migrations apply (idempotent)
 #   3. POST /chat starts a fake-harness run (no model, no network)
 #   4. GET /runs/:id/events streams >= 3 events including exactly one terminal event
@@ -216,48 +216,61 @@ else
   log "local forge is not running (FORGEJO_ENABLED=0 or not started); skipping the forge checks"
 fi
 
-# ------------------------------------------ 1d. experiment provider (growthbook)
-# GrowthBook is enabled by default (spec `experiments`, ADR-056). The front-end and API
-# health are always checked; when `.env` carries an admin API key, the projects listing
-# proves the stored key still resolves. Values come from the environment or `.env`, never
-# from a definition (ADR-026).
+# ------------------------------------------ 1d. identity + flag provider
+# Keycloak and Flipt are enabled by default (spec `console-auth` › OIDC sign-in and
+# spec `experiments`, ADR-057/058). Identity discovery and the flag service health are always
+# checked; when `.env` carries the Flipt service token, the namespace lookup proves it still
+# resolves. Values come from the environment or `.env`, never from a definition (ADR-026).
 env_file_get() { sed -n "s/^$1=//p" .env 2>/dev/null | head -1; }
-GB_ENABLED="${GROWTHBOOK_ENABLED:-$(env_file_get GROWTHBOOK_ENABLED)}"
-GB_PUBLIC="${GROWTHBOOK_PUBLIC_URL:-$(env_file_get GROWTHBOOK_PUBLIC_URL)}"
-GB_API_ORIGIN="${GROWTHBOOK_API_ORIGIN:-http://localhost:3101}"
-GB_API_KEY="${GROWTHBOOK_API_KEY:-$(env_file_get GROWTHBOOK_API_KEY)}"
-: "${GB_PUBLIC:=http://localhost:3100}"
+KC_ENABLED="${KEYCLOAK_ENABLED:-1}"
+KC_PUBLIC="${KC_HOSTNAME:-$(env_file_get KC_HOSTNAME)}"
+: "${KC_PUBLIC:=http://keycloak.localhost:8081}"
+FLIPT_ENABLED="${FLIPT_ENABLED:-$(env_file_get FLIPT_ENABLED)}"
+FLIPT_PUBLIC="${FLIPT_PUBLIC_URL:-$(env_file_get FLIPT_PUBLIC_URL)}"
+: "${FLIPT_PUBLIC:=http://localhost:3102}"
+FLIPT_TOKEN="${FLIPT_API_TOKEN:-$(env_file_get FLIPT_API_TOKEN)}"
+FLIPT_NAMESPACE="${FLIPT_NAMESPACE:-$(env_file_get FLIPT_NAMESPACE)}"
+: "${FLIPT_NAMESPACE:=factory}"
 
-if [ "${GB_ENABLED:-1}" != "0" ]; then
-  gb_hint="run: bash scripts/growthbook-bootstrap.sh (or set GROWTHBOOK_ENABLED=0 to opt out)"
-  gb_health=""
+if [ "$KC_ENABLED" != "0" ]; then
+  kc_hint="run: docker compose up -d keycloak (or set KEYCLOAK_ENABLED=0 to opt out)"
+  kc_code=""
   for _ in $(seq 1 60); do
-    gb_health="$(curl -sS "$GB_API_ORIGIN/healthcheck" || true)"
-    [ "$(printf '%s' "$gb_health" | jget healthy)" = "true" ] && break
+    kc_code="$(curl -sS -o /dev/null -w '%{http_code}' \
+      "$KC_PUBLIC/realms/factory/.well-known/openid-configuration" || true)"
+    [ "$kc_code" = "200" ] && break
     sleep 2
   done
-  [ "$(printf '%s' "$gb_health" | jget healthy)" = "true" ] \
-    || fail "the experiment API is not healthy at $GB_API_ORIGIN/healthcheck (${gb_health:-none}); $gb_hint"
-  gb_code="$(curl -sS -o /dev/null -w '%{http_code}' "$GB_PUBLIC/" || true)"
-  [ "$gb_code" = "200" ] \
-    || fail "the experiment front-end is not served at $GB_PUBLIC/ (got ${gb_code:-none}); $gb_hint"
+  [ "$kc_code" = "200" ] \
+    || fail "Keycloak discovery is not served at $KC_PUBLIC (got ${kc_code:-none}); $kc_hint"
+  pass "keycloak discovery served at $KC_PUBLIC/realms/factory"
+else
+  log "identity provider is off (KEYCLOAK_ENABLED=0); skipping the keycloak checks"
+fi
 
-  if [ -n "$GB_API_KEY" ]; then
-    gb_projects="$(curl -sS -H "Authorization: Bearer $GB_API_KEY" "$GB_API_ORIGIN/api/v1/projects" || true)"
-    gb_projects_code="$(curl -sS -o /dev/null -w '%{http_code}' \
-      -H "Authorization: Bearer $GB_API_KEY" "$GB_API_ORIGIN/api/v1/projects" || true)"
-    [ "$gb_projects_code" = "200" ] \
-      || fail "GET /api/v1/projects failed (HTTP ${gb_projects_code:-none}) with the stored GROWTHBOOK_API_KEY; $gb_hint"
-    gb_project_count="$(printf '%s' "$gb_projects" | bun -e '
-      const d = JSON.parse(await Bun.stdin.text());
-      console.log((d.projects ?? []).length);
-    ' || echo 0)"
-    pass "growthbook healthy (front-end + API); GROWTHBOOK_API_KEY resolves $gb_project_count project(s)"
+if [ "${FLIPT_ENABLED:-1}" != "0" ]; then
+  flipt_hint="run: bash scripts/flipt-bootstrap.sh (or set FLIPT_ENABLED=0 to opt out)"
+  flipt_code=""
+  for _ in $(seq 1 60); do
+    flipt_code="$(curl -sS -o /dev/null -w '%{http_code}' "$FLIPT_PUBLIC/health" || true)"
+    [ "$flipt_code" = "200" ] && break
+    sleep 2
+  done
+  [ "$flipt_code" = "200" ] \
+    || fail "Flipt is not healthy at $FLIPT_PUBLIC/health (got ${flipt_code:-none}); $flipt_hint"
+
+  if [ -n "$FLIPT_TOKEN" ]; then
+    ns_code="$(curl -sS -o /dev/null -w '%{http_code}' \
+      -H "Authorization: Bearer $FLIPT_TOKEN" \
+      "$FLIPT_PUBLIC/api/v1/namespaces/$FLIPT_NAMESPACE" || true)"
+    [ "$ns_code" = "200" ] \
+      || fail "GET namespace '$FLIPT_NAMESPACE' failed (HTTP ${ns_code:-none}) with the stored FLIPT_API_TOKEN; $flipt_hint"
+    pass "flipt healthy; FLIPT_API_TOKEN resolves namespace '$FLIPT_NAMESPACE'"
   else
-    pass "growthbook healthy (front-end + API); no GROWTHBOOK_API_KEY yet — $gb_hint"
+    pass "flipt healthy; no FLIPT_API_TOKEN yet — $flipt_hint"
   fi
 else
-  log "experiment provider is off (GROWTHBOOK_ENABLED=0); skipping the growthbook checks"
+  log "flag provider is off (FLIPT_ENABLED=0); skipping the flipt checks"
 fi
 
 # ------------------------------------------------------------- 2. migrations

@@ -72,7 +72,11 @@ describe('openapi contract', () => {
     for (const route of documentedRoutes()) {
       const operation = spec.paths[route.path]?.[route.method.toLowerCase()];
       const responses = Object.keys(operation?.responses ?? {});
-      const hasSuccess = responses.some((code) => code.startsWith('2'));
+      // A browser-facing OIDC route legitimately answers with a redirect (302) instead of a
+      // 2xx body; both count as a documented success path.
+      const hasSuccess = responses.some(
+        (code) => code.startsWith('2') || code === '302',
+      );
       if (!operation?.summary || !hasSuccess) undocumented.push(routeKey(route));
     }
     expect(undocumented).toEqual([]);

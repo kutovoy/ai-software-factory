@@ -17,6 +17,7 @@ export const VALIDATION_TIERS = [
   'manual',
   'architecture',
   'maintainability',
+  'regression',
 ] as const;
 export type ValidationTier = (typeof VALIDATION_TIERS)[number];
 

@@ -393,7 +393,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     title: 'Work-item lifecycle',
     section: 'concepts',
     status:
-      'Shipped — Phase 2b / 3c; risk tiers, review packet and architecture/maintainability evidence in `2026-11-07-harden-factory-quality`; risk-aware routing and standards guard in `2026-11-25-add-risk-aware-routing-and-standards`; experiment flag lifecycle in `2026-11-25-add-growthbook-experiments`',
+      'Shipped — Phase 2b / 3c; risk tiers, review packet and architecture/maintainability evidence in `2026-11-07-harden-factory-quality`; risk-aware routing and standards guard in `2026-11-25-add-risk-aware-routing-and-standards`; experiment flag lifecycle in `add-keycloak-sso-and-flipt-flags`',
     summary:
       'Intake → triage → spec → plan → implement → review → verify → ship, with durable gates between stages, a risk-tiered review path, risk-aware routing and one terminal state.',
     blocks: [
@@ -406,7 +406,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
         kind: 'list',
         items: [
           'Intake: manual, webhook or automation creates the item and pins the `definitionCommit`.',
-          'Experiment flag: when the factory declares `experiments.provider: growthbook`, the loop ensures a boolean flag exists and evaluates it before the first stage, recording `experiment.flag_created`, `experiment.flag_evaluated` and — on a missing secret or provider error — `experiment.failed`. The events are idempotent per item + flag and are what the experiment card on the detail page shows.',
+          'Experiment flag: when the factory declares `experiments.provider: flipt`, the loop ensures a boolean flag exists in Flipt and evaluates it before the first stage, recording `experiment.flag_created`, `experiment.flag_evaluated` and — on a missing token or provider error — `experiment.failed`. The events are idempotent per item + flag and are what the experiment card on the detail page shows. A legacy `growthbook` declaration is accepted but records `provider_not_supported` instead of calling it.',
           'Stages: triage (intake judgement), spec (scope + acceptance criteria), plan, implement (branch + PR), review (two reviewers + advisory judge), verify (forge checks), ship (the only merge point).',
           'Gates: a human gate waits for `{decision, actor, reason}`; an agent gate lets the loop continue; `policy:<name>` delegates to a named policy.',
           'Risk tier: a mission feature inherits its plan/feature `low`/`medium`/`high` tier. High-risk items force a human review gate and a human ship gate and never auto-merge; medium uses agent review + `auto_on_green`; low may auto-merge when verification is cheap and reliable.',
@@ -414,6 +414,9 @@ export const HELP_ENTRIES: HelpEntry[] = [
           'Standards guard: `quality.standards` caps how much a single change may touch — public API surfaces and schema files (shipped defaults: 5 and 3). The review packet records actual vs cap and `standards.status`; an exceeded standard records `standards.exceeded`, makes an agent review gate resolve `request_changes`, and shows the counts at a human gate, which needs an explicit waiver reason to approve.',
           'Review packet: before a review gate the orchestrator records a deterministic `review.packet` event (intent, plan ref, diff stats, assertion evidence, architecture impact, open questions and checklist). It is a decision surface, not model prose; the full diff stays linked on the run.',
           'Validation evidence: the contract can require `architecture` and `maintainability` checks with named thresholds (dependency cycles, duplication, diff size). Missing required evidence blocks the verify gate.',
+          'Pre-patch proof: a patch that changes a test file records `regression.required`; the verify gate needs a passing `regression` check whose evidence states the test failed before the patch. A test that already passes pre-patch, a test that still fails, or a command that cannot run records `regression.missing` and stops the gate (a human can waive with a reason).',
+          'Experiment result: exposures/outcomes recorded by the app produce a deterministic `experiment.result` at the review gate (per-variant counts, Wilson CI, p-value, sample status, guardrail). An insufficient sample or a breached guardrail forces a human gate; a due cleanup disables the flag and starts one removal work item.',
+          'Decision graph: `GET /api/v1/factories/{id}/decision-graph` links mission → work item → gates → pull request → merge → experiment from the read model. Missing links are omitted, never inferred.',
           'Terminal states: `done`, `cancelled`, `rejected`, `failed`. Cancel is idempotent, records actor/reason and emits exactly one `work_item.cancelled` event.',
         ],
       },
@@ -451,6 +454,8 @@ export const HELP_ENTRIES: HelpEntry[] = [
           'Risk tiers: `governance.risk` declares `low`/`medium`/`high` policy (`planApproval`, `review`, `merge`) and `highRiskPaths`. Only a `low`-risk plan may auto-approve; `medium` and `high` always wait for a human plan gate. High-risk paths (auth, billing, migrations, public API, security by default) escalate to `high` even under `autonomyLevel: full`.',
           'High-risk work: a `high` work item forces a human review gate and a human ship gate and never auto-merges. The review gate shows the deterministic `review.packet`; agent review is triage, not the sole decision.',
           'Kill switch: pausing always works. It pauses new stage dispatch and forces every gate back to `human`; the autonomy read model reports enabled/paused, actor, reason, timestamp and the newest `autonomy.*` event.',
+          'Comprehension debt: a factory may opt into `quality.reviewCapacity.maxUnreviewedModules`. Enabling autonomy is then refused while more top-level modules have unreviewed work than the cap, unless an audited `{actor, reason}` override is recorded. The refusal names the modules, not a generic score; with no cap declared the proxies are reported but not enforced.',
+          'Capacity on dispatch: a saturated factory refuses new automation fires (and mission features) with `review_capacity_saturated` instead of compounding the backlog; pausing and read paths still work.',
           'Gate decisions are durable: an approval is delivered as a Temporal Update (Signal fallback) and survives a worker restart.',
           'Agent gates decide from a verdict, not from a successful run: the stage prompt asks for a final fenced JSON block `{"verdict":"approve|request_changes|reject","summary":"...","findings":[...]}`, and `VERDICT: PASS` / `VERDICT: FAIL` lines are the textual fallback. A `request_changes` verdict feeds the normal loop and escalation path; `factory.yaml` › `agentVerdict: required` turns a missing verdict into `request_changes` (the default `advisory` approves, preserving older factories). The work-item gate history shows the verdict badge, its source and summary.',
         ],
@@ -640,6 +645,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
           'Cost is estimated before the run (trials × median comparable run cost); a confirmation threshold returns `cost_confirmation_required`, and a hard cap skips the rest with `budget_exhausted` (partial results).',
           'Aggregation reports passRate, weightedScore, sampleSize, cost, errors, skipped and uncalibrated counts; the Pareto frontier labels highest_performance / most_efficient / lowest_cost, and a single recommendation appears only on dominance.',
           'An attestation binds factory + commit + configHash. A partial matrix records a reporting-only attestation marked `partial`; the autonomy gate ignores it.',
+          'Benchmark-driven routing: `chooseRouteFromBenchmarks` filters measured harness/model results by a minimum sample and optional cost cap, then ranks by pass rate, cost and a stable tie-break. A stage with no eligible result keeps the existing risk-aware routing and reports why; an unmeasured configuration is never promoted.',
         ],
       },
     ],
@@ -670,6 +676,8 @@ export const HELP_ENTRIES: HelpEntry[] = [
           'Authority `canary`: a rollout publishes the candidate as a version (tree + branch + draft PR), routes new items by `sha256(workItemId) % 100 < canaryPercent`, and compares pass rate / failure rate per pinned commit over the observation window.',
           'Promotion merges the candidate PR; a regression beyond `rollbackThreshold` rolls it back automatically. Manual promote/rollback work regardless of the window and are audited with actor + reason.',
           'One rollout per factory may be in flight; a second start is refused with `canary_active`.',
+          'Session lessons: a `request_changes` gate produces bounded, deterministic `lesson.proposed` events from gate/validation/tool/context evidence. They carry run/work-item/stage provenance; only a human-approved lesson enters a context pack.',
+          'Dark maintenance: an opt-in nightly automation can fix one small lint/anti-pattern issue, capped by the low-risk slop budget, with the merge queue reverting on red. No global nightly job is enabled by default.',
         ],
       },
       {
@@ -821,7 +829,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
       {
         kind: 'prose',
         text:
-          'The factory ships its own Forgejo instance, enabled by default and reachable at `/extras/forgejo/`. Pull requests opened by the loop live there, so the PR link on a work item resolves from your machine. It is internal to the compose network; the console proxy resolves the `factory_session` cookie through `/auth/me` and asserts that username as `X-WebAuth-User`, so the forge sees the signed-in user without a second login. In the left rail it sits under the **External toolkit** group next to GrowthBook; each entry is hidden when its tool is disabled, and the group disappears when neither renders.',
+          'The factory ships its own Forgejo instance, enabled by default and reachable at `/extras/forgejo/`. Pull requests opened by the loop live there, so the PR link on a work item resolves from your machine. It is internal to the compose network; the console proxy resolves the `factory_session` cookie through `/auth/me` and asserts that username as `X-WebAuth-User`, so the forge sees the signed-in user without a second login. In the left rail it sits under the **External toolkit** group next to Flipt; each entry is hidden when its tool is disabled, and the group disappears when neither renders.',
       },
       {
         kind: 'list',
@@ -838,32 +846,63 @@ export const HELP_ENTRIES: HelpEntry[] = [
     related: [{ label: 'Settings: local forge', href: '/factories/hello-nextjs/settings' }],
   },
   {
-    slug: 'growthbook',
-    title: 'GrowthBook (experiments)',
+    slug: 'flipt',
+    title: 'Flipt (flags)',
     section: 'menu',
     status:
-      'Shipped — self-hosted compose service; flag lifecycle in `2026-11-25-add-growthbook-experiments`',
+      'Shipped — self-hosted compose service with Keycloak OIDC; flag lifecycle in `add-keycloak-sso-and-flipt-flags`',
     summary:
-      'The self-hosted experiment provider behind the factory rollout flags, opened from the External toolkit menu, with a per-item experiment card on work-item detail.',
+      'The self-hosted flag provider behind the factory rollout flags, opened from the External toolkit menu, with a per-item experiment card on work-item detail.',
     blocks: [
       {
         kind: 'prose',
         text:
-          'GrowthBook runs next to the forge as a self-hosted compose service (front-end, API and MongoDB). Unlike Forgejo it cannot be served under a subpath — its assets and API host are absolute — so the console does not proxy it: the **External toolkit** group opens it in a new tab at `GROWTHBOOK_PUBLIC_URL` (default `http://localhost:3100`). Set `GROWTHBOOK_ENABLED=0` to hide the menu entry; the events already recorded on a work item stay readable.',
+          'Flipt runs next to the forge as a self-hosted compose service (one binary with SQLite). It cannot be served under the console subpath, so the **External toolkit** group opens it in a new tab at `FLIPT_PUBLIC_URL` (default `http://localhost:3102`). Sign-in is Keycloak OIDC: the same session that signs into the console signs into Flipt, with no second password. Set `FLIPT_ENABLED=0` to hide the menu entry; the events already recorded on a work item stay readable.',
       },
       {
         kind: 'list',
         items: [
-          'Flag lifecycle: before the first stage, a factory declaring `experiments.provider: growthbook` ensures a boolean feature flag exists, evaluates it through the SDK payload with the client key and records `experiment.flag_created` and `experiment.flag_evaluated` (idempotent per item + flag). The flag and value are carried into the stage prompt and the pull-request body.',
-          'Experiment card: work-item detail projects the events into one card — provider, flag, environment, created or reused and the evaluated boolean — and links to `${GROWTHBOOK_PUBLIC_URL}/features/<flag>`. The card is omitted when the item has no experiment events.',
-          'Honest failure: a declared provider with an unresolvable secret (or a provider error) records `experiment.failed` with the reason, the optional message and the secret *name*. The card shows that reason and no value; it never invents a flag or a value.',
-          'Cleanup: when the plan supplies a window, `cleanupDueAt` is recorded on the flag event and shown on the card. Enforcement (archive/removal) is a follow-up, not claimed here.',
+          'Flag lifecycle: before the first stage, a factory declaring `experiments.provider: flipt` ensures a boolean flag exists in the configured namespace, evaluates it through `POST /evaluate/v1/boolean` and records `experiment.flag_created` and `experiment.flag_evaluated` (idempotent per item + flag). The flag and value are carried into the stage prompt and the pull-request body.',
+          'Stable assignment: `entityId` is the Keycloak `sub` of the work item creator, or the creator/user id, or the work item id. It is never an email or other PII.',
+          'Experiment card: work-item detail projects the events into one card — provider, flag, namespace/environment, created or reused and the evaluated boolean — and links to `${FLIPT_PUBLIC_URL}/namespaces/<namespace>/flags/<flag>`. The card is omitted when the item has no experiment events.',
+          'Honest failure: a declared provider with an unresolvable token (or a provider error) records `experiment.failed` with the reason, the optional message and the secret *name*. The card shows that reason and no value; it never invents a flag or a value.',
+          'Legacy GrowthBook: `experiments.provider: growthbook` still validates for old definitions, but the loop records `experiment.failed` with `provider_not_supported` and never calls GrowthBook. Migrate the block to `flipt`.',
         ],
       },
     ],
     related: [
       { label: 'Work items', href: '/help/work-items' },
       { label: 'Settings: experiments', href: '/help/factories/settings' },
+    ],
+  },
+  {
+    slug: 'keycloak',
+    title: 'Keycloak (identity)',
+    section: 'menu',
+    status: 'Shipped — single identity provider in `add-keycloak-sso-and-flipt-flags`',
+    summary:
+      'The single identity provider behind console, Forgejo and Flipt sign-in. One Keycloak session covers all three; the console keeps a local password only as break-glass.',
+    blocks: [
+      {
+        kind: 'prose',
+        text:
+          'Keycloak runs in compose at `http://localhost:8081` with the `factory` realm. Its session cookie is host-scoped on `localhost`, so one sign-in covers the console (`:3000`), Forgejo (under `/extras/forgejo`) and Flipt (`:3102`). The console stores only an opaque `factory_session`; Keycloak stores the identity.',
+      },
+      {
+        kind: 'list',
+        items: [
+          'Console sign-in: the login page offers **Sign in with Keycloak** when `OIDC_ENABLED=1`. The callback validates `state`, PKCE, the ID-token signature and `iss`/`aud`/`exp`, and requires a verified email before linking or creating an account.',
+          'Roles: the `factory-admins` group maps to the console `admin` role; `factory-members` maps to `member`. A new OIDC account is `member` unless the token carries the admin group.',
+          'No password sync: the factory never copies a password into Forgejo or Flipt. Forgejo uses a native OIDC source (or the trusted `X-WebAuth-User` header as fallback); Flipt uses OIDC directly.',
+          'Break-glass: local password sign-in stays available when OIDC is off or for a seeded admin. An OIDC-only account has no usable password hash.',
+          'Stable flag identity: Flipt `entityId` is the Keycloak `sub`, so assignment does not change when an email or display name does.',
+          'Logout: signing out revokes the console session and follows the Keycloak end-session URL, so the shared session ends too.',
+        ],
+      },
+    ],
+    related: [
+      { label: 'Sign in', href: '/help/api' },
+      { label: 'Flipt (flags)', href: '/help/flipt' },
     ],
   },
   {
@@ -909,7 +948,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     title: 'Work items',
     section: 'menu',
     status:
-      'Shipped — Phase 2b / 3c; review packet and risk tiers in `2026-11-07-harden-factory-quality`; packet v2, slop budgets, proof and context packs in `2026-11-25-add-anti-slop-budgets-and-proof`; decision trail in `2026-11-25-add-review-capacity-and-compounding`; standards guard in `2026-11-25-add-risk-aware-routing-and-standards`; experiment card in `2026-11-25-add-growthbook-experiments`',
+      'Shipped — Phase 2b / 3c; review packet and risk tiers in `2026-11-07-harden-factory-quality`; packet v2, slop budgets, proof and context packs in `2026-11-25-add-anti-slop-budgets-and-proof`; decision trail in `2026-11-25-add-review-capacity-and-compounding`; standards guard in `2026-11-25-add-risk-aware-routing-and-standards`; experiment card in `add-keycloak-sso-and-flipt-flags`',
     summary:
       'The board of work items by stage, with status filters, created/updated timestamps, create, cancel, retry and per-item gate state; detail adds review packet v2 (slop budget, blast radius, public API/schema standards, proof, read-first, decisions, roles), architecture/maintainability evidence, the experiment card, the pending gate and one chronological decision trail.',
     pageHref: '/factories/example/work-items',
@@ -929,7 +968,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
           'Review packet: a `review.packet` event carries the risk tier, intent, plan reference, changed-file count, diff stats (+/-), assertion statuses with evidence, architecture impact, open questions and a reviewer checklist. It is assembled deterministically from the plan, evidence and diff — not model prose — and the full diff stays linked on the run. The packet is omitted when no event exists; nothing is invented to fill the card.',
           'Review packet v2: the same packet also carries the slop status (`pass`, `exceeded` or `unknown`) with budget vs actual per metric (diff lines, changed files, new dependencies, duplication and complexity deltas), the blast radius (changed paths, high-risk paths, public API and schema change counts), a proof gallery of artifacts bound to the run and commit (screenshot, video, html, curl, report, file — image thumbnails only for image paths), an ordered read-first list, gate decisions with actors and reasons, reviewer roles (correctness, architecture, security, product), comprehension estimates and the context-pack reference. Each section renders only when the packet carries it; an older packet leaves them absent rather than showing zeroes.',
           'Decision trail: one chronological list from the plan ref (`workItem.input.planRef` or the review packet) through decided gates, review verdicts, the PR opened, the merge and any incident or revert. Each row carries the time, actor, decision and reason/ref. Only recorded artifacts contribute — a pending gate is not a decision and is already shown by the gate card, and an empty trail says so instead of inventing rows.',
-          'Experiment card: when the item carries `experiment.flag_created`, `experiment.flag_evaluated` or `experiment.failed`, the detail page shows provider, flag, environment, created/reused and the evaluated value (`true`/`false`), plus a link to `${GROWTHBOOK_PUBLIC_URL}/features/<flag>`. A failure shows its reason, message and secret *name* and no value. The card is omitted when there are no experiment events — nothing is inferred from the plan.',
+          'Experiment card: when the item carries `experiment.flag_created`, `experiment.flag_evaluated` or `experiment.failed`, the detail page shows provider, flag, environment, created/reused and the evaluated value (`true`/`false`), plus a link to `${FLIPT_PUBLIC_URL}/namespaces/<namespace>/flags/<flag>`. A failure shows its reason, message and secret *name* and no value. The card is omitted when there are no experiment events — nothing is inferred from the plan.',
           'Slop budgets: the factory\'s `quality.slopBudget` caps a patch per risk tier (defaults: low 200 diff lines / 5 files / 0 new dependencies, medium 400 / 10 / 1, high 800 / 20 / 2, plus duplication and complexity deltas). Metrics are measured from the captured patch; an unknown metric stays unknown, never zero. An overage records `slop.budget_exceeded`; an agent review gate resolves `request_changes`, and a human gate shows the overage with an explicit waiver path.',
           'Standards guard: the packet also carries `standards` — the measured public API and schema change counts against the factory\'s `quality.standards` caps (shipped defaults: 5 public API, 3 schema). The card shows actual / cap per metric and a `pass`/`exceeded` badge; an exceeded result is called out in red, records `standards.exceeded`, stops an agent review gate with `request_changes`, and needs an explicit waiver reason at a human gate. A packet recorded before the guard shows no standards card rather than fabricated counts.',
           'Context pack: before implementation the API builds a deterministic, bounded bundle (relevant ADRs, plan constraints, test commands, prior failures and likely files) and records its ref (`<factory>@<commit>#context-pack`). It is passed into stage prompts and linked from the review packet, so the reviewer can read the same context the agent got.',
@@ -1182,8 +1221,9 @@ export const HELP_ENTRIES: HelpEntry[] = [
       {
         kind: 'list',
         items: [
-          'Risk, quality and review data: mission plans expose `riskTier`/`riskReasons`, `planDepth`, `expectedPain`, `leverage`, planning artifacts (including `productReview.visualArtifacts`), `architecture`/`maintainability` assertions and an optional `experiment` record (`flag`, `successMetric`, `guardrail`, `cleanupAfterDays`); the inbox gate projection adds `reviewPacket` v2 (slop budget/actual/status, blast radius, `standards` with public API/schema actual vs cap and `pass`/`exceeded`, proof artifacts, read-first, decisions, reviewer roles, comprehension and `contextPackRef`) for the work item. Routing decisions expose their tier and reason (including `risk=high`); all are additive `/api/v1` fields.',
-          'Autonomy read model: `GET /api/v1/factories/<factoryId>/autonomy` adds `reviewCapacity` (saturated flag, open gates, unread diff lines, oldest gate hours and the exceeded caps as `reasons`) and `comprehension` (unread diff volume, items without human review, modules without human touch, review coverage percent). Enabling autonomy without an override returns `409 autonomy_refused` with the same `reviewCapacity` details when the queue is saturated; pausing always succeeds.',
+          'Risk, quality and review data: mission plans expose `riskTier`/`riskReasons`, `planDepth`, `expectedPain`, `leverage`, planning artifacts (including `productReview.visualArtifacts`), `architecture`/`maintainability`/`regression` assertions and an optional `experiment` record (`flag`, `successMetric`, `guardrail`, `cleanupAfterDays`, variants/unit attribute/min sample/numeric guardrail); the inbox gate projection adds `reviewPacket` v2 (slop budget/actual/status, blast radius, `standards` with public API/schema actual vs cap and `pass`/`exceeded`, proof artifacts, read-first, decisions, reviewer roles, comprehension and `contextPackRef`) for the work item. Routing decisions expose their tier and reason (including `risk=high`); all are additive `/api/v1` fields.',
+          'Autonomy read model: `GET /api/v1/factories/<factoryId>/autonomy` adds `reviewCapacity` (saturated flag, open gates, unread diff lines, oldest gate hours and the exceeded caps as `reasons`) and `comprehension` (unread diff volume, items without human review, modules without human touch, review coverage percent and the sorted `modules` list). Enabling autonomy without an override returns `409 autonomy_refused` with the same `reviewCapacity` details when the queue is saturated, or `comprehension_debt` when unreviewed modules remain; pausing always succeeds.',
+          'Experiment API: `POST /api/v1/experiments/<flag>/exposures` and `/outcomes` record app-facing exposure/outcome data (hashed unit id; `x-experiment-token` or an admin session). `GET /api/v1/factories/<factoryId>/decision-graph` reconstructs mission → work item → gates → pull request → merge → experiment from the read model.',
           'Filter: the box above the operations narrows the list by path, method or summary as you type — useful with 61 paths on one page.',
           'Tags: groups are alphabetical and each carries a one-line description of the resource it covers, so `runs` and `work-items` are not just labels.',
           'Servers: the selector shows the console origin (`/`), which is where “Try it out” really sends requests. The raw document still advertises the direct API host (`http://localhost:8080`) for Postman and other Swagger UI imports — add `?servers=console` to `/api/openapi.json` to get the console-targeted copy.',
@@ -1276,7 +1316,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
           'List: title, status, feature progress (done/total, failed), current milestone, milestone progress, spend against the mission cap, and last-updated time. Status chips narrow the list; the factory is the one whose page you are on.',
           'Create: title, goal and optional caps — `maxCostUsd`, `maxRuns`, `maxWallClockHours`. An empty field means "no mission cap", not zero; factory budget and quotas still apply.',
           'Plan and contract: the risk tier badge and its reasons, the goal, plan version, plan depth (`none`, `light` or `full`), expected pain (`low`, `medium` or `high`) and the leverage statement (the smallest change that unlocks the outcome), the contract version/source/enforce flag and every assertion with its tier (including `architecture` and `maintainability`), required flag, tool, expected evidence and any named thresholds, plus the planner\'s risks and assumptions. A plan that omits the depth/pain/leverage fields leaves them absent rather than inventing them.',
-          'Experiment / rollout: when the plan carries an `experiment`, the card shows the flag, the success metric, an optional guardrail and the cleanup window. It is metadata only — no experiment provider is called — and a medium/high-risk plan with no experiment says so instead of inventing one; a low-risk plan simply omits the section.',
+          'Experiment / rollout: when the plan carries an `experiment`, the card shows the flag, the success metric, an optional guardrail and the cleanup window. The flag lifecycle is owned by the factory’s `experiments` block (Flipt): the loop creates and evaluates the flag before the first stage, and a legacy `growthbook` declaration records `provider_not_supported` instead of calling it. A medium/high-risk plan with no experiment says so instead of inventing one; a low-risk plan simply omits the section.',
           'Upstream planning artifacts: product review (problem, desired behaviour, mockups and visual artifacts), system architecture (summary, components and contracts, data models, constraints), program design (modules, public API, call graph) and vertical slices (ordered end-to-end behaviour, its features and checks). Each section renders only what the plan contains; for a medium/high-risk plan a missing section is shown as a missing section, never invented. A medium/high-risk UI plan should carry at least one visual artifact (a mockup or diagram reference); a plan without one says so explicitly.',
           'Milestones and features: status per milestone (including `validating`), validation round, and per feature its status, order, dependencies, claimed assertion ids, risk tier, `slice`/`enabler` kind, the vertical slice it delivers, the work item that executes it and whether it is a fix feature from a finding. An enabler is scaffolding that a later slice verifies; a plan must contain at least one real slice. A feature already satisfied by the integrated branch completes without a PR and records `work_item.no_changes`.',
           'High-risk features: the feature work item forces a human review gate and a human ship gate. The review gate shows the deterministic `review.packet` v2 (intent, plan ref, diff stats, assertion evidence, slop status and budget vs actual, blast radius, proof artifacts, read-first order, decisions, reviewer roles, comprehension, context-pack ref, architecture impact, open questions, checklist); the raw diff stays linked on the run.',
@@ -1341,6 +1381,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
           'Factory section: QA agent, two reviewers, gates, merge policy, required verdicts, scorers/benchmarks and secrets/MCP.',
           'Every check carries its weight, concrete evidence (or an explicit "not found") and a remediation hint; a failing check is `fail`, never blank.',
           'Guard hooks: the declared `guard` config, the defaults applied to every unset field and the newest `guard.checked` / `guard.failed` events, each linking to its work item.',
+          'Code mode: the harness exposes streaming, tool calls and permissions, not a bounded programmatic tool API. Code mode is documented as deferred and is not exposed as a no-op toggle.',
         ],
       },
       {
@@ -1638,7 +1679,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     slug: 'factories/settings',
     title: 'Settings',
     section: 'menu',
-    status: 'Shipped — Phase 3b / 6a; risk policy in `2026-11-07-harden-factory-quality`; experiment metadata in `2026-11-25-add-review-capacity-and-compounding`; GrowthBook host/project/environment in `2026-11-25-add-growthbook-experiments`',
+    status: 'Shipped — Phase 3b / 6a; risk policy in `2026-11-07-harden-factory-quality`; experiment metadata in `2026-11-25-add-review-capacity-and-compounding`; Flipt host/namespace/environment in `add-keycloak-sso-and-flipt-flags`',
     summary:
       'The manifest summary (including the experiment provider and flag prefix when declared), repositories, secret references, risk policy and the GitHub connection form (repos, webhook, dry run, merge ownership).',
     pageHref: factoryPageHref('settings'),
@@ -1655,7 +1696,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
           'GitHub connection: token secret ref, webhook secret ref, webhook URL, filters, dry-run and merge-queue ownership.',
           'Repositories: the code forges the factory works on; no repos means the webhook route ignores every delivery.',
           'Risk policy: `governance.risk` tiers and high-risk paths are shown from the manifest; they are edited in git, not here.',
-          'Experiments: when `factory.yaml` declares an `experiments` block, the manifest summary shows the provider (`growthbook` for a real flag lifecycle, or the metadata-only `posthog`, `statsig`, `launchdarkly`/`generic`), the flag prefix (default `factory_`), whether cleanup is required and the secret *names* holding its API and SDK keys (e.g. `GROWTHBOOK_API_KEY`, `GROWTHBOOK_SDK_KEY`) — never their values. Optional `apiHost`, `project` and `environment` overrides are shown when declared; otherwise they fall back to the `GROWTHBOOK_*` environment configuration. GrowthBook itself is a self-hosted external tool, opened from the External toolkit menu in the left rail. Without the block the row says it is not configured; nothing is derived.',
+          'Experiments: when `factory.yaml` declares an `experiments` block, the manifest summary shows the provider (`flipt` for a real flag lifecycle, or the metadata-only `posthog`, `statsig`, `launchdarkly`/`generic`), the flag prefix (default `factory_`), whether cleanup is required and the secret *name* holding its API token (e.g. `FLIPT_API_TOKEN`) — never its value. Optional `apiHost`, `project` (Flipt namespace) and `environment` overrides are shown when declared; otherwise they fall back to the `FLIPT_*` environment configuration. A legacy `growthbook` provider still validates but is not called: the loop records `provider_not_supported`. Flipt itself is a self-hosted external tool, opened from the External toolkit menu in the left rail and signed in through Keycloak. Without the block the row says it is not configured; nothing is derived.',
           'Secrets / MCP: names only; values never leave the store.',
         ],
       },

@@ -13,6 +13,7 @@ import {
   recordAutomationFire,
   resolveAllGates,
   resolveModelRef,
+  resolveReviewCapacity,
   resolveStageConfigs,
   setAutomationFireWorkItem,
   stageDeclarationsFromDefinition,
@@ -23,6 +24,7 @@ import {
 import { benchmarkConfigHash, loadBenchmarkSuites } from '@factory/evals';
 import { getSql } from '../db';
 import { loadConfig } from '../config';
+import { reviewCapacityForFactory } from '../review-capacity';
 import { startFactoryWorkflow } from '../factory-client';
 import type {
   AutomationWorkflowInput,
@@ -154,6 +156,19 @@ export async function fireAutomationActivity(
 
   const workItemId = derivedWorkItemId(`${args.scheduleId}@${args.fireAt}`);
   const workflowId = workItemWorkflowId(workItemId);
+
+  // Review capacity on dispatch (change `harden-verification-and-review`): a schedule fire is
+  // new work. A saturated factory refuses it instead of compounding an unread backlog.
+  const reviewCapacity = await reviewCapacityForFactory(
+    args.factory,
+    resolveReviewCapacity(definition.manifest.quality?.reviewCapacity),
+  );
+  if (reviewCapacity.saturated) {
+    return asFailure(new Error('review capacity is saturated'), 'review_capacity_saturated', {
+      factory: args.factory,
+      reviewCapacity,
+    });
+  }
   const firstStage = graph.order[0] as LoopStageName;
   const title = args.title ?? `${args.automation} (scheduled ${args.fireAt})`;
   const sourceRef = {

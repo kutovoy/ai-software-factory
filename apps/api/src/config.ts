@@ -145,6 +145,20 @@ export interface ApiConfig {
    * single-user mode the console forge proxy already assumes (ADR-032).
    */
   forgeAdminUser: string;
+  /**
+   * OIDC sign-in through Keycloak (change `add-keycloak-sso-and-flipt-flags`, ADR-058).
+   * `oidcIssuer` is the browser-facing issuer validated against the ID token; the discovery
+   * URL and JWKS are reached on the compose network.
+   */
+  oidcEnabled: boolean;
+  oidcIssuer: string;
+  oidcDiscoveryUrl: string;
+  oidcClientId: string;
+  oidcClientSecret: string;
+  oidcRedirectUri: string;
+  oidcPostLogoutRedirectUri: string;
+  oidcAdminGroup: string;
+  oidcAutoProvision: boolean;
 }
 
 function boolFromEnv(value: string | undefined, fallback: boolean): boolean {
@@ -246,6 +260,19 @@ export function loadApiConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     forgeAdminToken: env.GITHUB_TOKEN ?? '',
     forgeOrgPrefix: env.FORGEJO_ORG_PREFIX ?? 'u-',
     forgeAdminUser: env.FORGEJO_ADMIN_USER ?? 'factory',
+    oidcEnabled: boolFromEnv(env.OIDC_ENABLED, false),
+    oidcIssuer: env.OIDC_ISSUER ?? 'http://keycloak.localhost:8081/realms/factory',
+    oidcDiscoveryUrl:
+      env.OIDC_DISCOVERY_URL ??
+      'http://keycloak:8080/realms/factory/.well-known/openid-configuration',
+    oidcClientId: env.OIDC_CLIENT_ID ?? 'factory-console',
+    oidcClientSecret: env.OIDC_CLIENT_SECRET ?? '',
+    oidcRedirectUri:
+      env.OIDC_REDIRECT_URI ?? 'http://localhost:3000/api/v1/auth/oidc/callback',
+    oidcPostLogoutRedirectUri:
+      env.OIDC_POST_LOGOUT_REDIRECT_URI ?? 'http://localhost:3000/login',
+    oidcAdminGroup: env.OIDC_ADMIN_GROUP ?? 'factory-admins',
+    oidcAutoProvision: boolFromEnv(env.OIDC_AUTO_PROVISION, true),
   };
 }
 

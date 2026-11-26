@@ -321,6 +321,30 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
   if (input.phase === 'run' && input.stage === 'verify' && input.validationContract) {
     const evidence = parseValidationEvidence(summary ?? '');
     const projection = evaluateValidationContract(input.validationContract, evidence);
+    // A verify run that supplies a passing `regression` check is the pre-patch proof: the
+    // evidence must state that the test failed before the patch. Record it deterministically
+    // so the gate does not depend on prose later.
+    const regressionCheck = input.validationContract.checks.find(
+      (check) => check.tier === 'regression',
+    );
+    const regressionEvidence = regressionCheck
+      ? evidence.find(
+          (entry) => entry.checkId === regressionCheck.id && entry.status === 'pass',
+        )
+      : undefined;
+    if (regressionCheck && regressionEvidence) {
+      await gates.recordWorkItemEvent({
+        workItemId: input.workItemId,
+        type: 'regression.evaluated',
+        stage: input.stage,
+        actor: 'qa',
+        payload: {
+          ok: true,
+          verdict: 'proven',
+          evidence: regressionEvidence.detail ?? null,
+        },
+      });
+    }
     await gates.recordWorkItemEvent({
       workItemId: input.workItemId,
       type: 'validation.evidence',
@@ -335,6 +359,34 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
     });
     validationFailed = input.validationContract.enforce && !projection.complete;
     validationMissing = projection.missing;
+  }
+
+  // Pre-patch proof (change `harden-verification-and-review`): a patch that changes a test
+  // file must carry a `regression.evaluated` proof. Missing proof is a deterministic stop,
+  // not a model claim. The proof is produced by the verify run (fails before, passes after).
+  if (input.phase === 'run' && input.stage === 'verify') {
+    const regression = await foreman.regressionStatusActivity({
+      workItemId: input.workItemId,
+    });
+    if (regression.required && !regression.ok) {
+      await gates.recordWorkItemEvent({
+        workItemId: input.workItemId,
+        type: 'regression.missing',
+        stage: input.stage,
+        actor: 'qa',
+        payload: {
+          testFiles: regression.testFiles,
+          command: regression.command,
+          baseRef: regression.baseRef,
+          verdict: regression.verdict,
+        },
+      });
+      validationFailed = true;
+      validationMissing = [
+        ...validationMissing,
+        `regression: ${regression.verdict ?? 'pre-patch proof missing'}`,
+      ];
+    }
   }
 
   if (input.gate === 'none') {

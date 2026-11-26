@@ -87,8 +87,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
    * default and opens in a new tab: unlike Forgejo it cannot be served under a subpath, so the
    * console links to its published front-end instead of proxying it.
    */
-  const growthbookEnabled = (process.env.GROWTHBOOK_ENABLED ?? '1') !== '0';
-  const growthbookUrl = process.env.GROWTHBOOK_PUBLIC_URL ?? 'http://localhost:3100';
+  const fliptEnabled = (process.env.FLIPT_ENABLED ?? '1') !== '0';
+  const fliptUrl = process.env.FLIPT_PUBLIC_URL ?? 'http://localhost:3102';
 
   return (
     <html lang="en">
@@ -99,8 +99,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               factories={factories.factories}
               initialFactory={initialFactory}
               forgejoEnabled={forgejoEnabled}
-              growthbookEnabled={growthbookEnabled}
-              growthbookUrl={growthbookUrl}
+              fliptEnabled={fliptEnabled}
+              fliptUrl={fliptUrl}
               user={session.user}
               authRequired={authOn}
               sessionUnavailable={sessionUnavailable}

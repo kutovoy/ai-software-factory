@@ -1216,3 +1216,112 @@ leaving the PR. GrowthBook adds a MongoDB and two ports to local dev; it is loca
 must be hardened before exposure. Provider failures are recorded honestly (`experiment.failed`) and never block
 the loop or fabricate a value. Cleanup enforcement is recorded (`cleanupDueAt`) but not yet a gate; that remains
 the follow-up. Adding another provider means implementing the same two-call interface, not changing the loop.
+
+## ADR-057 — Flipt v1 replaces GrowthBook for flag assignment
+
+**Status:** accepted (2026-11-26, implemented in `add-keycloak-sso-and-flipt-flags`).
+**Context:** GrowthBook's OIDC SSO is Enterprise-only, so the flag tool needed a second password while the
+console and forge had an identity. Flipt offers OIDC in the OSS edition. Flipt v2 is git-native and its write
+API is environment-scoped, revision/Any-based and more complex than the factory needs; v1 has a stable REST
+flag API, SQLite storage and OIDC in OSS.
+**Decision:** (1) Flipt v1.48 is the supported flag provider, self-hosted in compose on `:3102` (HTTP/UI) and
+`:9100` (gRPC), with SQLite in a named volume. (2) Humans sign in through Keycloak OIDC; the factory uses a
+static service token (`FLIPT_API_TOKEN`) resolved by name. (3) `ensureBooleanFlag` creates or reuses a boolean
+flag through `/api/v1/namespaces/:ns/flags`; `evaluateBooleanFlag` calls `/evaluate/v1/boolean` with a stable
+`entityId` (Keycloak `sub` → creator id → work-item id). (4) GrowthBook is removed from compose, bootstrap and
+the menu; the `growthbook` provider value stays accepted for old definitions but the loop records
+`experiment.failed` with `provider_not_supported`.
+**Consequences:** one identity covers console, forge and flags without a license; flags persist in SQLite.
+Flipt v1 is in maintenance while v2 evolves; migrating later means changing the client, not the loop. The
+static token is local-development infrastructure and must be rotated and scoped before exposure. Flipt assigns
+variants; it does not compute experiment statistics, so the factory owns exposures, outcomes and guardrails
+(Phase 1).
+
+## ADR-058 — Keycloak is the single identity provider; no password sync
+
+**Status:** accepted (2026-11-26, implemented in `add-keycloak-sso-and-flipt-flags`).
+**Context:** Forgejo showed a login page because reverse-proxy auto-registration was off and the console admin
+was never seeded. GrowthBook required a password. Copying passwords would require plaintext, break on either
+side's change and duplicate identity. Keycloak gives one session for console, forge and flags.
+**Decision:** (1) Keycloak 26.4 runs in compose with the `factory` realm, its own Postgres database and three
+confidential clients: `factory-console`, `forgejo`, `flipt`. Groups `factory-admins`/`factory-members` map to
+console roles. (2) The console implements authorization code + PKCE, state/nonce and ID-token verification via
+the realm JWKS (`iss`, `aud`, `exp`), and requires a verified email before linking or creating an account. (3)
+`KC_HOSTNAME=http://keycloak.localhost:8081` with `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`: browsers resolve
+`*.localhost` to loopback; containers reach token/JWKS by service name. Flipt needs the public issuer to match
+its discovery document, so it reaches the published port through the host gateway. (4) Forgejo gets a native
+Keycloak OAuth2 source; the trusted `X-WebAuth-User` header stays as the fallback with
+`ENABLE_REVERSE_PROXY_AUTO_REGISTRATION`. Reserved Forgejo names (`admin`, `login`, …) are mapped to
+`factory-<name>`, because Forgejo reserves route-like usernames. (5) No password is copied: local password
+sign-in stays break-glass, and an OIDC-only user has a null password hash.
+**Consequences:** one login covers all three tools; logout is RP-initiated. The split-hostname setup depends on
+`*.localhost` resolution and the host gateway in local development; a production deployment should use one
+DNS name for all services. Forgejo OIDC can be bypassed by the header path if discovery breaks; the header path
+is trusted only because the forge HTTP port is unpublished and the console proxy strips client-supplied
+identity headers.
+
+## ADR-059 — The factory owns the experiment layer, Flipt owns assignment
+
+**Status:** accepted (2026-11-26, planned in `add-experiment-outcomes-and-cleanup`).
+**Context:** Flipt assigns variants but is not an experiment statistics engine. GrowthBook's statistics engine
+and SSO are licensed; PostHog and other engines also gate SSO. The factory already has an append-only event
+log, deterministic scorers and longitudinal evals.
+**Decision:** (1) Flipt assigns variants; the factory records `experiment.exposure` and `experiment.outcome`,
+computes deterministic per-variant counts, Wilson intervals and two-proportion/Welch tests, and enforces a
+minimum sample and guardrail. (2) A guardrail breach or insufficient sample stops an agent gate with
+`request_changes` and requires a human waiver on a human gate. (3) `cleanupAfterDays` archives (disables) the
+Flipt flag and opens a removal work item; no stale flags. (4) Missing data is reported `unknown`, never zero.
+(5) Exposures store a hashed unit id, never an email or raw user id.
+**Consequences:** no third-party experiment engine or license; the statistics are fixed-horizon and auditable,
+not a sequential-testing platform. Teams that need a full statistics UI can point BI at the event store without
+changing the loop. The minimum sample and guardrail are explicit in the definition, so a result is never
+declared on too little data.
+
+## ADR-060 — Pre-patch test proof is a regression tier and a deterministic gate
+
+**Status:** accepted (2026-11-26, implemented in `harden-verification-and-review`).
+**Context:** a new or changed test that passes on the pre-patch tree proves nothing about the fix. The
+FrontierCode talk names this directly. The factory already runs tests in a runner sandbox, but the worker cannot
+re-create the target repo's dependency graph on the host, so a host-side worktree is not a reliable executor.
+**Decision:** (1) add a `regression` validation tier. (2) When the implement patch changes a test file, the forge
+records `regression.required` with the test files, command and base ref. (3) The verify stage records
+`regression.evaluated` only when the verify run supplies a passing `regression` check whose evidence states that
+the test failed before the patch; a missing proof records `regression.missing` and stops the gate. (4) The
+deterministic decision module (`planRegressionProof` / `decideRegressionProof`) rejects a test that passes
+pre-patch, a test that still fails after the patch, and a command that could not run (exit 127).
+**Consequences:** a test-changing patch cannot pass on prose alone. The execution stays in the runner (where the
+target repo's dependencies exist); the gate is deterministic and auditable. A patch that changes tests without a
+declared regression check is stopped; a human can waive it with a reason. The next step is a runner-side executor
+that runs the two commands automatically, not an agent claim.
+
+## ADR-061 — Comprehension debt, benchmark routing and session learning are deterministic
+
+**Status:** accepted (2026-11-26, implemented in `harden-verification-and-review` and
+`add-compounding-and-dark-maintenance`).
+**Context:** aggregate comprehension proxies existed but did not gate autonomy; routing used prompt score and
+risk tier, not measured harness/model results; failed gates produced no durable lesson.
+**Decision:** (1) `ComprehensionMetrics` carries the sorted list of unreviewed top-level modules. A factory may opt
+into `quality.reviewCapacity.maxUnreviewedModules`; enabling autonomy is refused while the list exceeds that cap
+unless an audited override is recorded (omitted means report-only, so existing factories keep their behaviour). (2)
+`chooseRouteFromBenchmarks` filters results by a minimum sample and optional cost cap, then ranks by pass rate,
+cost and a stable harness/model tie-break; a configuration with no measured result is never promoted. (3)
+`extractLessons` derives bounded lessons from structured gate/validation/tool/context evidence; the workflow
+records `lesson.proposed` on `request_changes`; only a human-approved lesson enters a context pack.
+**Consequences:** autonomy is bounded by comprehension, not just gate count. Routing can cite evidence instead of
+intuition once benchmark results are available. Lessons are proposals, not policy; the provenance stays attached.
+A missing measurement is reported, never guessed.
+
+## ADR-062 — Safe dark maintenance is a bounded automation, not a new product
+
+**Status:** accepted (2026-11-26, documented in `add-compounding-and-dark-maintenance`).
+**Context:** the factory can run low-risk work dark, but there is no bounded nightly maintenance loop with a
+budget and an automatic revert. A separate "workshop" product was explicitly rejected; the hardening must stay
+inside the factory.
+**Decision:** (1) dark maintenance is a cron automation that opens one small PR per run for lint/anti-pattern
+fixes, with a `quality.slopBudget` cap and a low risk tier. (2) it uses the existing merge queue; a red check or
+an over-budget diff stops the PR and the queue reverts it. (3) the automation is opt-in per factory; no global
+nightly job is enabled by default. (4) code mode remains deferred because the harness does not expose a bounded
+programmatic tool API; it is not exposed as a no-op flag.
+**Consequences:** teams can run a small maintenance loop without a second product or a second identity. The
+automation can still produce noise if the repo's lint signal is weak; the slop budget and red-check revert are the
+brakes. A full code-mode implementation waits for a harness capability, not for a UI toggle.

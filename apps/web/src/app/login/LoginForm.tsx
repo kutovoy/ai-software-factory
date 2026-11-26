@@ -1,23 +1,50 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { safeNextPath } from '@/lib/auth';
 
 /**
  * Sign-in form (spec `console-auth` › Sign-in and sessions). Posts to the console's
  * same-origin `/api/v1/auth/login` proxy, which forwards the API's HttpOnly
  * `factory_session` cookie to the browser. The page never holds or displays a credential.
+ *
+ * When Keycloak OIDC is configured, a "Sign in with Keycloak" button starts the authorization
+ * code flow; the password form stays as break-glass.
  */
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNextPath(params.get('next'));
+  const oidcError = params.get('error');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [oidcEnabled, setOidcEnabled] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/v1/auth/config', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { oidcEnabled?: boolean } | null) => {
+        if (!cancelled && body?.oidcEnabled === true) setOidcEnabled(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const errorMessages: Record<string, string> = {
+    invalid_state: 'The sign-in attempt expired. Try again.',
+    invalid_token: 'Keycloak returned an invalid identity token.',
+    email_unverified: 'Your Keycloak email is not verified; ask an administrator.',
+    user_not_provisioned: 'No console account matches that verified email.',
+    user_disabled: 'This account is disabled.',
+    oidc_denied: 'Keycloak sign-in was cancelled.',
+  };
 
   const submit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -65,6 +92,33 @@ export function LoginForm() {
       className="space-y-4"
       aria-describedby={error ? 'login-error' : undefined}
     >
+      {oidcEnabled ? (
+        <div className="space-y-3">
+          <a
+            href={`/api/v1/auth/oidc/start${next ? `?next=${encodeURIComponent(next)}` : ''}`}
+            data-testid="login-oidc"
+            className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-center text-sm font-semibold text-slate-800 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300"
+          >
+            Sign in with Keycloak
+          </a>
+          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-slate-400">
+            <span className="h-px flex-1 bg-slate-200" />
+            or use a local password
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+        </div>
+      ) : null}
+
+      {oidcError ? (
+        <p
+          data-testid="login-oidc-error"
+          role="alert"
+          className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+        >
+          {errorMessages[oidcError] ?? `Keycloak sign-in failed (${oidcError}).`}
+        </p>
+      ) : null}
+
       <div>
         <label htmlFor="login-email" className="block text-xs font-medium text-slate-600">
           Email

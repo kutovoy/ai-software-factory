@@ -195,14 +195,27 @@ export interface MissionMilestonePlan {
 
 /**
  * Optional experiment/rollout record for a mission plan (change
- * `add-review-capacity-and-compounding`). Metadata only in P1: the flag, the metric that
- * proves it worked, an optional guardrail and a cleanup window.
+ * `add-review-capacity-and-compounding`; extended by `add-experiment-outcomes-and-cleanup`).
+ * The flag and success metric prove intent; variants, unit attribute, minimum sample and a
+ * numeric guardrail let the factory compute a deterministic result. `guardrail` stays a
+ * legacy advisory string so old plans validate.
  */
 export interface MissionExperiment {
   flag: string;
   successMetric: string;
+  /** Legacy advisory guardrail text; never turned into a numeric threshold. */
   guardrail?: string;
   cleanupAfterDays?: number;
+  /** Variant keys and weights; defaults to a 50/50 control/treatment split. */
+  variants?: Array<{ key: string; weight: number }>;
+  /** Unit attribute used for assignment; defaults to the Keycloak `sub`. */
+  unitAttribute?: string;
+  /** Minimum exposures/outcomes per variant before a result is declared. */
+  minSample?: number;
+  /** Numeric guardrail metric name. */
+  guardrailMetric?: string;
+  guardrailMax?: number;
+  guardrailMin?: number;
 }
 
 export interface MissionPlan {

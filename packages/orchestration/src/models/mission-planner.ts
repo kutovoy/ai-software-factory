@@ -539,6 +539,7 @@ function normalizePlan(raw: RawPlan, input: MissionPlannerInput): MissionPlanDat
           'manual',
           'architecture',
           'maintainability',
+          'regression',
         ] as const
       ).includes(tier as MissionValidationAssertionData['tier'])
         ? (tier as MissionValidationAssertionData['tier'])

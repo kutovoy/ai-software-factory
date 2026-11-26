@@ -122,6 +122,50 @@ else
   log "admin '${ADMIN_USER}' created"
 fi
 
+# The console admin signs in through Keycloak as `admin`; seed the same identity in the forge
+# so the trusted-header fallback and OIDC both resolve to one user (ADR-058). No password is
+# synchronised at run time: this is a seed used only if the header path is active.
+CONSOLE_ADMIN="${FORGEJO_CONSOLE_ADMIN:-factory-admin}"
+CONSOLE_ADMIN_EMAIL="${FACTORY_ADMIN_EMAIL:-admin@factory.local}"
+if forgejo admin user list 2>/dev/null | awk 'NR>1 {print $2}' | grep -qx "$CONSOLE_ADMIN"; then
+  log "console admin '${CONSOLE_ADMIN}' already exists"
+else
+  console_password="${FACTORY_ADMIN_PASSWORD:-factory-admin}"
+  forgejo admin user create \
+    --username "$CONSOLE_ADMIN" \
+    --password "$console_password" \
+    --email "$CONSOLE_ADMIN_EMAIL" \
+    --admin \
+    --must-change-password=false >/dev/null
+  log "console admin '${CONSOLE_ADMIN}' seeded"
+fi
+
+# ---------------------------------------------------------------- 2b. OIDC source
+# Native Keycloak OIDC is the preferred identity path (ADR-058). The source is idempotent:
+# list first, add only when absent. Discovery is fetched by service name; Keycloak returns
+# the public issuer and browser endpoints.
+OIDC_NAME="${FORGEJO_OIDC_NAME:-keycloak}"
+OIDC_KEY="${FORGEJO_OIDC_CLIENT_ID:-forgejo}"
+OIDC_SECRET="${FORGEJO_OIDC_CLIENT_SECRET:-factory-forgejo-local-secret}"
+OIDC_DISCOVERY="${FORGEJO_OIDC_DISCOVERY_URL:-http://keycloak:8080/realms/factory/.well-known/openid-configuration}"
+if forgejo admin auth list 2>/dev/null | grep -q "$OIDC_NAME"; then
+  log "OAuth2 source '${OIDC_NAME}' already exists"
+else
+  if forgejo admin auth add-oauth \
+    --name "$OIDC_NAME" \
+    --provider openidConnect \
+    --key "$OIDC_KEY" \
+    --secret "$OIDC_SECRET" \
+    --auto-discover-url "$OIDC_DISCOVERY" \
+    --scopes "openid" --scopes "email" --scopes "profile" \
+    --group-claim-name groups \
+    --admin-group factory-admins >/dev/null 2>&1; then
+    log "OAuth2 source '${OIDC_NAME}' registered (Keycloak)"
+  else
+    log "OIDC discovery failed; keeping the trusted-header fallback (ENABLE_REVERSE_PROXY_AUTO_REGISTRATION)"
+  fi
+fi
+
 # ---------------------------------------------------------------- 3. token
 token="$(env_get GITHUB_TOKEN)"
 token_ok=""

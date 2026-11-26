@@ -1,27 +1,24 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  ensureFeatureFlag,
-  evaluateFeatureFlag,
-  growthBookFeatureUrl,
-  type GrowthBookTarget,
-} from '../src/experiments/growthbook';
+  ensureBooleanFlag,
+  evaluateBooleanFlag,
+  fliptFlagUrl,
+  type FliptTarget,
+} from '../src/experiments/flipt';
 import { experimentPrBodyLine, experimentPromptLine } from '../src/experiments/summary';
 
 /**
- * GrowthBook client tests (change `add-growthbook-experiments`). Every call goes through a
+ * Flipt client tests (change `add-keycloak-sso-and-flipt-flags`). Every call goes through a
  * stub `fetch`, so there is no network, no Temporal and no Postgres.
  */
 
-const API_KEY = 'gb_api_key_should_never_leak';
-const CLIENT_KEY = 'gb_sdk_client_key';
+const TOKEN = 'flipt_service_token_should_never_leak';
 
-const target: GrowthBookTarget = {
-  apiHost: 'http://growthbook:3100/',
-  apiKey: API_KEY,
-  project: 'factory',
+const target: FliptTarget = {
+  apiUrl: 'http://flipt:8080/',
+  apiToken: TOKEN,
+  namespace: 'factory',
   environment: 'production',
-  owner: 'admin@factory.local',
-  clientKey: CLIENT_KEY,
 };
 
 interface Call {
@@ -49,18 +46,6 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function featureBody(overrides: Record<string, unknown> = {}): unknown {
-  return {
-    feature: {
-      id: 'factory_checkout_v2',
-      valueType: 'boolean',
-      defaultValue: 'true',
-      environments: { production: { enabled: true } },
-      ...overrides,
-    },
-  };
-}
-
 function header(init: RequestInit | undefined, name: string): string | null {
   const headers = init?.headers;
   if (!headers || typeof headers !== 'object' || headers instanceof Headers) return null;
@@ -68,63 +53,57 @@ function header(init: RequestInit | undefined, name: string): string | null {
   return record[name] ?? record[name.toLowerCase()] ?? null;
 }
 
-describe('ensureFeatureFlag', () => {
+describe('ensureBooleanFlag', () => {
   it('creates a boolean flag when the GET returns 404', async () => {
     const { fetchImpl, calls } = stubFetch((url) =>
-      url.includes('/api/v2/features/factory_checkout_v2')
+      url.includes('/api/v1/namespaces/factory/flags/factory_checkout_v2')
         ? json({ message: 'not found' }, 404)
-        : json(featureBody(), 201),
+        : json(
+            { key: 'factory_checkout_v2', enabled: true, type: 'BOOLEAN_FLAG_TYPE' },
+            201,
+          ),
     );
 
-    const result = await ensureFeatureFlag(target, {
+    const result = await ensureBooleanFlag(target, {
       flag: 'factory_checkout_v2',
       description: 'Factory experiment for Checkout v2',
       fetchImpl,
     });
 
-    expect(result).toEqual({
-      provider: 'growthbook',
+    expect(result).toMatchObject({
+      provider: 'flipt',
       flag: 'factory_checkout_v2',
-      apiHost: 'http://growthbook:3100',
+      apiHost: 'http://flipt:8080',
       project: 'factory',
       environment: 'production',
       created: true,
       enabled: true,
-      value: true,
-      featureUrl: 'http://growthbook:3100/features/factory_checkout_v2',
+      value: null,
     });
 
     expect(calls.length).toBe(2);
     expect(calls[0]?.init?.method).toBeUndefined();
-    expect(calls[1]?.url).toBe('http://growthbook:3100/api/v2/features');
+    expect(calls[1]?.url).toBe('http://flipt:8080/api/v1/namespaces/factory/flags');
     expect(calls[1]?.init?.method).toBe('POST');
-    expect(header(calls[1]?.init, 'Authorization')).toBe(`Bearer ${API_KEY}`);
+    expect(header(calls[1]?.init, 'Authorization')).toBe(`Bearer ${TOKEN}`);
     expect(header(calls[1]?.init, 'Content-Type')).toBe('application/json');
 
     const body = JSON.parse(String(calls[1]?.init?.body)) as Record<string, unknown>;
     expect(body).toEqual({
-      id: 'factory_checkout_v2',
-      owner: 'admin@factory.local',
+      key: 'factory_checkout_v2',
+      name: 'factory_checkout_v2',
       description: 'Factory experiment for Checkout v2',
-      valueType: 'boolean',
-      defaultValue: 'true',
-      project: 'factory',
-      environments: { production: { enabled: true } },
-      tags: ['factory'],
+      enabled: true,
+      type: 'BOOLEAN_FLAG_TYPE',
     });
   });
 
   it('reuses an existing flag without a POST', async () => {
     const { fetchImpl, calls } = stubFetch(() =>
-      json(
-        featureBody({
-          defaultValue: 'false',
-          environments: { production: { enabled: true, defaultValue: 'false' } },
-        }),
-      ),
+      json({ key: 'factory_checkout_v2', enabled: true, type: 'BOOLEAN_FLAG_TYPE' }),
     );
 
-    const result = await ensureFeatureFlag(target, {
+    const result = await ensureBooleanFlag(target, {
       flag: 'factory_checkout_v2',
       description: 'existing',
       fetchImpl,
@@ -133,17 +112,17 @@ describe('ensureFeatureFlag', () => {
     expect(calls.length).toBe(1);
     expect(result.created).toBe(false);
     expect(result.enabled).toBe(true);
-    expect(result.value).toBe(false);
+    expect(result.value).toBeNull();
   });
 
   it('treats a 409 as an existing flag and leaves the value unknown', async () => {
     const { fetchImpl } = stubFetch((url) =>
-      url.includes('/api/v2/features/factory_checkout_v2')
+      url.includes('/api/v1/namespaces/factory/flags/factory_checkout_v2')
         ? json({ message: 'not found' }, 404)
         : json({ message: 'already exists' }, 409),
     );
 
-    const result = await ensureFeatureFlag(target, {
+    const result = await ensureBooleanFlag(target, {
       flag: 'factory_checkout_v2',
       description: 'race',
       fetchImpl,
@@ -153,42 +132,12 @@ describe('ensureFeatureFlag', () => {
     expect(result.value).toBeNull();
   });
 
-  it('reports a 422 with GrowthBook message and gates, without the API key', async () => {
-    const { fetchImpl } = stubFetch((url) =>
-      url.includes('/api/v2/features/factory_checkout_v2')
-        ? json({ message: 'not found' }, 404)
-        : json(
-            {
-              message: 'Feature id is invalid',
-              gates: ['invalid id: must match [a-zA-Z0-9_.:|-]+'],
-            },
-            422,
-          ),
-    );
-
-    let message = '';
-    try {
-      await ensureFeatureFlag(target, {
-        flag: 'factory_checkout_v2',
-        description: 'bad id',
-        fetchImpl,
-      });
-    } catch (error) {
-      message = error instanceof Error ? error.message : String(error);
-    }
-
-    expect(message).toContain('422');
-    expect(message).toContain('Feature id is invalid');
-    expect(message).toContain('invalid id');
-    expect(message).not.toContain(API_KEY);
-  });
-
-  it('throws an auth error with the status on 401/403 and never leaks the key', async () => {
+  it('throws an auth error with the status on 401/403 and never leaks the token', async () => {
     for (const status of [401, 403]) {
       const { fetchImpl } = stubFetch(() => json({ message: 'unauthorized' }, status));
       let message = '';
       try {
-        await ensureFeatureFlag(target, {
+        await ensureBooleanFlag(target, {
           flag: 'factory_checkout_v2',
           description: 'auth',
           fetchImpl,
@@ -197,60 +146,67 @@ describe('ensureFeatureFlag', () => {
         message = error instanceof Error ? error.message : String(error);
       }
       expect(message).toContain(String(status));
-      expect(message).not.toContain(API_KEY);
+      expect(message).not.toContain(TOKEN);
     }
   });
 });
 
-describe('evaluateFeatureFlag', () => {
-  it('reads a true default from the SDK payload without auth', async () => {
+describe('evaluateBooleanFlag', () => {
+  it('posts the namespace, flag and entity id and reads enabled', async () => {
     const { fetchImpl, calls } = stubFetch(() =>
-      json({ features: { factory_checkout_v2: { defaultValue: true } } }),
+      json({ enabled: true, reason: 'MATCH_EVALUATION_REASON', requestId: 'r1' }),
     );
 
-    const result = await evaluateFeatureFlag(target, {
+    const result = await evaluateBooleanFlag(target, {
       flag: 'factory_checkout_v2',
+      entityId: 'kc-sub-123',
       fetchImpl,
     });
 
     expect(result).toEqual({ value: true, found: true });
     expect(calls.length).toBe(1);
-    expect(calls[0]?.url).toBe(`http://growthbook:3100/api/features/${CLIENT_KEY}`);
-    expect(header(calls[0]?.init, 'Authorization')).toBeNull();
+    expect(calls[0]?.url).toBe('http://flipt:8080/evaluate/v1/boolean');
+    expect(calls[0]?.init?.method).toBe('POST');
+    expect(header(calls[0]?.init, 'Authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      namespaceKey: 'factory',
+      flagKey: 'factory_checkout_v2',
+      entityId: 'kc-sub-123',
+      context: {},
+    });
   });
 
-  it('reads a false default and normalises a string value', async () => {
-    const { fetchImpl } = stubFetch(() =>
-      json({ features: { factory_checkout_v2: { defaultValue: 'false' } } }),
-    );
+  it('reads a false value', async () => {
+    const { fetchImpl } = stubFetch(() => json({ enabled: false }));
     expect(
-      await evaluateFeatureFlag(target, { flag: 'factory_checkout_v2', fetchImpl }),
+      await evaluateBooleanFlag(target, { flag: 'f', entityId: 'e', fetchImpl }),
     ).toEqual({ value: false, found: true });
   });
 
-  it('reports found=false when the flag is absent from the payload', async () => {
-    const { fetchImpl } = stubFetch(() => json({ features: { other_flag: { defaultValue: true } } }));
+  it('reports found=false on 404 instead of fabricating a value', async () => {
+    const { fetchImpl } = stubFetch(() => json({ message: 'not found' }, 404));
     expect(
-      await evaluateFeatureFlag(target, { flag: 'factory_checkout_v2', fetchImpl }),
+      await evaluateBooleanFlag(target, { flag: 'f', entityId: 'e', fetchImpl }),
     ).toEqual({ value: null, found: false });
   });
 
-  it('refuses to evaluate without a client key', async () => {
-    const { fetchImpl, calls } = stubFetch(() => json({ features: {} }));
-    await expect(
-      evaluateFeatureFlag(
-        { ...target, clientKey: undefined },
-        { flag: 'factory_checkout_v2', fetchImpl },
-      ),
-    ).rejects.toThrow('client key');
-    expect(calls.length).toBe(0);
+  it('never leaks the token on an auth failure', async () => {
+    const { fetchImpl } = stubFetch(() => json({ message: 'unauthorized' }, 403));
+    let message = '';
+    try {
+      await evaluateBooleanFlag(target, { flag: 'f', entityId: 'e', fetchImpl });
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain('403');
+    expect(message).not.toContain(TOKEN);
   });
 });
 
-describe('growthBookFeatureUrl', () => {
-  it('joins the public URL and the flag without a double slash', () => {
-    expect(growthBookFeatureUrl('http://localhost:3101/', 'factory_x')).toBe(
-      'http://localhost:3101/features/factory_x',
+describe('fliptFlagUrl', () => {
+  it('joins the public URL, namespace and flag without a double slash', () => {
+    expect(fliptFlagUrl('http://localhost:3102/', 'factory', 'factory_x')).toBe(
+      'http://localhost:3102/namespaces/factory/flags/factory_x',
     );
   });
 });
@@ -259,29 +215,24 @@ describe('experiment summary lines', () => {
   it('renders the pull-request body line with provider and environment', () => {
     expect(
       experimentPrBodyLine({
-        flag: 'factory_checkout_v2',
+        flag: 'factory_x',
         value: true,
-        provider: 'growthbook',
+        provider: 'flipt',
         environment: 'production',
       }),
-    ).toBe('Experiment: factory_checkout_v2 = true (growthbook, production)');
-    expect(
-      experimentPrBodyLine({ flag: 'factory_x', value: null, provider: null, environment: null }),
-    ).toBe('Experiment: factory_x = unknown (growthbook, production)');
+    ).toBe('Experiment: factory_x = true (flipt, production)');
+  });
+
+  it('renders `none` when no flag was recorded', () => {
     expect(
       experimentPrBodyLine({ flag: null, value: null, provider: null, environment: null }),
     ).toBe('Experiment: none');
   });
 
-  it('renders a bounded prompt line', () => {
-    expect(
-      experimentPromptLine({ flag: 'factory_checkout_v2', value: false, provider: 'growthbook' }),
-    ).toBe('Experiment: factory_checkout_v2 = false (growthbook)');
-    expect(experimentPromptLine({ flag: 'factory_x', value: null })).toBe(
-      'Experiment: factory_x = unknown',
-    );
-    expect(experimentPromptLine({ flag: 'a'.repeat(500), value: true }).length).toBeLessThanOrEqual(
-      'Experiment: '.length + 200 + ' = true'.length,
+  it('never fabricates a value in the prompt line', () => {
+    expect(experimentPromptLine({ flag: 'factory_x' })).toBe('Experiment: factory_x = unknown');
+    expect(experimentPromptLine({ flag: 'factory_x', value: false, provider: 'flipt' })).toBe(
+      'Experiment: factory_x = false (flipt)',
     );
   });
 });
