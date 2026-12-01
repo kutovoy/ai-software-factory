@@ -15,6 +15,7 @@ export * from './governance/policy';
 export * from './governance/risk';
 export * from './quality/types';
 export * from './quality/slop';
+export * from './quality/pr-evidence';
 export * from './quality/capacity';
 export * from './quality/standards';
 export * from './schema/packs';

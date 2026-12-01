@@ -11,9 +11,11 @@ import { parseAgentVerdict } from '@factory/core/gates/verdict';
 import type { ReviewPacket } from '@factory/core';
 import {
   VALIDATION_EVIDENCE_INSTRUCTION,
+  evaluateAcceptanceCriteria,
   evaluateValidationContract,
-  parseValidationEvidence,
+  parseValidationReport,
 } from '@factory/core/validation/types';
+import { parseDependencyEvidence } from '@factory/core/quality/pr-evidence';
 import type * as activities from '../activities';
 import { experimentPromptLine } from '../experiments/summary';
 import type {
@@ -144,6 +146,35 @@ export function standardsOverageFeedback(packet: ReviewPacket): string {
     : 'standards exceeded';
 }
 
+/**
+ * Deterministic PR-evidence stop reasons (OpenSpec `add-pr-evidence-gates`): a pending
+ * test-change review, dependency violations or a missing acceptance criterion. An agent gate
+ * must not approve over any of them; a human gate shows the same reasons.
+ */
+export function prEvidenceBlockGate(packet: ReviewPacket | null, stage?: string): string[] {
+  if (packet === null) return [];
+  const reasons: string[] = [];
+  if (packet.testChangeReview.status === 'pending') {
+    reasons.push(
+      `test change review required${packet.testChangeReview.owner ? ` (owner: ${packet.testChangeReview.owner})` : ''}`,
+    );
+  }
+  if (packet.dependencies.status === 'violations') {
+    const violations = packet.dependencies.evaluation.violations
+      .map((violation) => `${violation.package}:${violation.reason}`)
+      .join(', ');
+    reasons.push(`dependency policy violations${violations ? ` (${violations})` : ''}`);
+  }
+  // Acceptance evidence is produced by the verify run, so it only applies at verify/ship.
+  if (stage === undefined || stage === 'verify' || stage === 'ship') {
+    const missing = packet.acceptanceCriteria
+      .filter((result) => (result.criterion.required ?? true) && result.status !== 'pass')
+      .map((result) => result.criterion.id);
+    if (missing.length > 0) reasons.push(`acceptance criteria missing: ${missing.join(', ')}`);
+  }
+  return reasons;
+}
+
 export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWorkflowResult> {
   let decision: GateDecisionInput | null = null;
 
@@ -198,6 +229,10 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
         ...(input.slopBudget ? { slopBudget: input.slopBudget } : {}),
         ...(input.quality?.standards ? { standards: input.quality.standards } : {}),
         ...(input.highRiskPaths ? { highRiskPaths: input.highRiskPaths } : {}),
+        ...(input.validationContract?.acceptanceCriteria
+          ? { acceptanceCriteria: input.validationContract.acceptanceCriteria }
+          : {}),
+        ...(input.quality?.dependencies ? { dependencyPolicy: input.quality.dependencies } : {}),
         contextPackRef,
         definitionCommit: input.definitionCommit,
       });
@@ -319,8 +354,10 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
   // turns a missing required check into `request_changes` on an agent gate; human gates
   // are enforced by the API on approve.
   if (input.phase === 'run' && input.stage === 'verify' && input.validationContract) {
-    const evidence = parseValidationEvidence(summary ?? '');
+    const report = parseValidationReport(summary ?? '');
+    const evidence = report.evidence;
     const projection = evaluateValidationContract(input.validationContract, evidence);
+    const acceptance = evaluateAcceptanceCriteria(input.validationContract, report.criteria);
     // A verify run that supplies a passing `regression` check is the pre-patch proof: the
     // evidence must state that the test failed before the patch. Record it deterministically
     // so the gate does not depend on prose later.
@@ -353,12 +390,34 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
       payload: {
         contractId: input.validationContract.workItemId,
         checks: evidence,
+        criteria: report.criteria,
+        acceptance: { complete: acceptance.complete, missing: acceptance.missing },
         complete: projection.complete,
         missing: projection.missing,
       },
     });
     validationFailed = input.validationContract.enforce && !projection.complete;
     validationMissing = projection.missing;
+    // Acceptance criteria are opt-in: declaring them makes a missing criterion a stop even
+    // when the contract is otherwise advisory (OpenSpec `add-pr-evidence-gates`).
+    if (acceptance.missing.length > 0) {
+      validationFailed = true;
+      validationMissing = [
+        ...validationMissing,
+        ...acceptance.missing.map((id) => `criterion ${id}`),
+      ];
+    }
+
+    // Dependency registry evidence from the same fenced report (age, Scorecard, CVEs).
+    const dependencyEvidence = parseDependencyEvidence(summary ?? '');
+    if (dependencyEvidence.length > 0) {
+      await gates.recordDependencyReviewActivity({
+        workItemId: input.workItemId,
+        stage: input.stage,
+        actor: input.agent ?? 'qa',
+        dependencies: dependencyEvidence,
+      });
+    }
   }
 
   // Pre-patch proof (change `harden-verification-and-review`): a patch that changes a test
@@ -386,6 +445,47 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
         ...validationMissing,
         `regression: ${regression.verdict ?? 'pre-patch proof missing'}`,
       ];
+    }
+  }
+
+  // PR evidence (OpenSpec `add-pr-evidence-gates`): a pending test-change review or a
+  // dependency violation stops an agent auto-approval; the human gate shows the same facts.
+  // The attestation is recorded last so it binds the final evidence to the PR commit.
+  if (input.phase === 'run' && input.stage === 'verify') {
+    const prEvidence = await foreman.prEvidenceStatusActivity({
+      workItemId: input.workItemId,
+      ...(input.validationContract?.acceptanceCriteria
+        ? { acceptanceCriteria: input.validationContract.acceptanceCriteria }
+        : {}),
+      ...(input.quality?.dependencies ? { dependencyPolicy: input.quality.dependencies } : {}),
+    });
+    if (prEvidence.testChange.status === 'pending') {
+      validationFailed = true;
+      validationMissing = [
+        ...validationMissing,
+        `test change review${prEvidence.testChange.owner ? ` (${prEvidence.testChange.owner})` : ''}`,
+      ];
+    }
+    if (prEvidence.dependencies.status === 'violations') {
+      validationFailed = true;
+      validationMissing = [
+        ...validationMissing,
+        `dependencies: ${prEvidence.dependencies.evaluation.violations
+          .map((violation) => `${violation.package}:${violation.reason}`)
+          .join(', ')}`,
+      ];
+    }
+    if (prEvidence.acceptance.missing.length > 0) {
+      validationFailed = true;
+      validationMissing = [
+        ...validationMissing,
+        ...prEvidence.acceptance.missing.map((id) => `criterion ${id}`),
+      ];
+    }
+    try {
+      await foreman.recordEvidenceAttestation({ workItemId: input.workItemId });
+    } catch {
+      // Best-effort: the merge queue treats a missing attestation as a human stop.
     }
   }
 
@@ -428,9 +528,11 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
       }
       const slopExceeded = overages.length > 0;
       const standardsExceeded = standardsBlockGate(packet);
+      const evidenceReasons = prEvidenceBlockGate(packet, input.stage);
       const feedbackParts: string[] = [];
       if (slopExceeded) feedbackParts.push(`slop budget exceeded: ${overages.join('; ')}`);
       if (standardsExceeded && packet) feedbackParts.push(standardsOverageFeedback(packet));
+      if (evidenceReasons.length > 0) feedbackParts.push(`pr evidence: ${evidenceReasons.join('; ')}`);
       const blocked = feedbackParts.length > 0;
       const decision: StageGateOutcome['decision'] = blocked ? 'request_changes' : 'approve';
       const reason =
@@ -440,7 +542,9 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
             ? 'slop budget exceeded'
             : standardsExceeded
               ? 'standards exceeded'
-              : 'agent gate satisfied by the gate evidence';
+              : evidenceReasons.length > 0
+                ? 'pr evidence incomplete'
+                : 'agent gate satisfied by the gate evidence';
       const feedback = blocked ? feedbackParts.join('; ') : undefined;
       await gates.recordGateRequest({
         workItemId: input.workItemId,
@@ -509,6 +613,12 @@ export async function StageWorkflow(input: StageWorkflowInput): Promise<StageWor
       decision = 'request_changes';
       reason = 'standards exceeded';
       feedback = standardsOverageFeedback(packet);
+    } else if (prEvidenceBlockGate(packet, input.stage).length > 0) {
+      // Test-change review, dependency violations and (at verify/ship) missing criteria.
+      const reasons = prEvidenceBlockGate(packet, input.stage);
+      decision = 'request_changes';
+      reason = 'pr evidence incomplete';
+      feedback = `pr evidence: ${reasons.join('; ')}`;
     } else if (verdict.decision === 'approve') {
       decision = 'approve';
       reason = 'agent verdict: approve';

@@ -129,6 +129,17 @@ function ReviewPacketCard({ packet }: { packet: ReviewPacketWire | null }) {
   const decisions = packet.decisions ?? [];
   const roles = packet.reviewerRoles ?? [];
   const comprehension = packet.comprehension;
+  const testChange = packet.testChangeReview;
+  const dependencies = packet.dependencies;
+  const criteria = packet.acceptanceCriteria ?? [];
+  const attestation = packet.attestation;
+  const missingCriteria = criteria.filter(
+    (criterion) => criterion.required && criterion.status !== 'pass',
+  );
+  const prEvidenceBlocked =
+    testChange?.status === 'pending' ||
+    dependencies?.status === 'violations' ||
+    missingCriteria.length > 0;
 
   return (
     <div data-testid="work-item-review-packet" data-risk-tier={packet.riskTier}>
@@ -182,6 +193,85 @@ function ReviewPacketCard({ packet }: { packet: ReviewPacketWire | null }) {
               {packet.intent || 'No intent recorded in the packet.'}
             </p>
           </div>
+
+          {testChange || dependencies || criteria.length > 0 || attestation !== undefined ? (
+            <div
+              data-testid="review-packet-pr-evidence"
+              data-status={prEvidenceBlocked ? 'blocked' : 'pass'}
+              className="rounded-md border border-slate-200 bg-slate-50 p-3"
+            >
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                PR evidence
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {testChange ? (
+                  <Badge
+                    tone={
+                      testChange.status === 'pending'
+                        ? 'danger'
+                        : testChange.status === 'waived' || testChange.status === 'approved'
+                          ? 'warning'
+                          : 'neutral'
+                    }
+                    testId="review-packet-test-change"
+                  >
+                    test change {testChange.status}
+                    {testChange.owner ? ` · ${testChange.owner}` : ''}
+                  </Badge>
+                ) : null}
+                {dependencies ? (
+                  <Badge
+                    tone={
+                      dependencies.status === 'violations'
+                        ? 'danger'
+                        : dependencies.status === 'waived'
+                          ? 'warning'
+                          : 'success'
+                    }
+                    testId="review-packet-dependencies"
+                  >
+                    dependencies {dependencies.status}
+                  </Badge>
+                ) : null}
+                {criteria.length > 0 ? (
+                  <Badge
+                    tone={missingCriteria.length > 0 ? 'danger' : 'success'}
+                    testId="review-packet-criteria"
+                  >
+                    criteria {criteria.length - missingCriteria.length}/{criteria.length}
+                  </Badge>
+                ) : null}
+                {attestation ? (
+                  <Badge tone="info" mono testId="review-packet-attestation">
+                    attestation {shortCommit(attestation.commit)} · {attestation.hash.slice(0, 8)}
+                  </Badge>
+                ) : (
+                  <Badge tone="warning" testId="review-packet-attestation">
+                    no attestation
+                  </Badge>
+                )}
+              </div>
+              {dependencies && dependencies.violations.length > 0 ? (
+                <ul className="mt-2 space-y-1 text-xs text-red-700">
+                  {dependencies.violations.map((violation) => (
+                    <li key={`${violation.package}:${violation.reason}`}>
+                      <span className="font-mono">{violation.package}</span> · {violation.reason}
+                      {violation.detail ? ` — ${violation.detail}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {missingCriteria.length > 0 ? (
+                <ul className="mt-2 space-y-1 text-xs text-red-700">
+                  {missingCriteria.map((criterion) => (
+                    <li key={criterion.id}>
+                      criterion <span className="font-mono">{criterion.id}</span> · {criterion.status}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
 
           {budgetMetrics.length > 0 ? (
             <div data-testid="review-packet-budget" data-slop-status={packet.slopStatus ?? 'unknown'}>

@@ -196,3 +196,141 @@ describe('readiness report', () => {
     expect(again.checks).toEqual(report.checks);
   });
 });
+
+describe('acceptance criteria and dependency gate', () => {
+  function criteriaContract(): ValidationContract {
+    return buildValidationContract({
+      workItemId,
+      factory: 'example',
+      definitionCommit,
+      createdAt: new Date().toISOString(),
+      title: 'Show the empty state',
+      repoRoot,
+      config: {
+        enforce: true,
+        checks: [
+          {
+            id: 'test',
+            title: 'Unit tests',
+            tier: 'unit',
+            required: true,
+            evidence: 'command',
+            command: 'bun test',
+          },
+        ],
+        acceptanceCriteria: [
+          { id: 'ac-empty', title: 'renders the empty state', required: true },
+        ],
+      },
+    });
+  }
+
+  test('an enforced contract refuses approval while a required criterion is missing', () => {
+    const item = itemWith(criteriaContract());
+    const events = evidenceEvent([{ checkId: 'test', status: 'pass', source: 'agent' }]);
+    expect(() => assertValidationComplete(item, events)).toThrow();
+    const projection = projectValidation(item, events);
+    expect(projection?.acceptance?.missing).toEqual(['ac-empty']);
+  });
+
+  test('an advisory contract shows the missing criterion but lets a human approve', () => {
+    const advisory = buildValidationContract({
+      workItemId,
+      factory: 'example',
+      definitionCommit,
+      createdAt: new Date().toISOString(),
+      title: 'Show the empty state',
+      repoRoot,
+      config: {
+        enforce: false,
+        checks: [
+          {
+            id: 'test',
+            title: 'Unit tests',
+            tier: 'unit',
+            required: true,
+            evidence: 'command',
+            command: 'bun test',
+          },
+        ],
+        acceptanceCriteria: [
+          { id: 'ac-empty', title: 'renders the empty state', required: true },
+        ],
+      },
+    });
+    const item = itemWith(advisory);
+    const events = evidenceEvent([{ checkId: 'test', status: 'pass', source: 'agent' }]);
+    expect(() => assertValidationComplete(item, events)).not.toThrow();
+    expect(projectValidation(item, events)?.acceptance?.missing).toEqual(['ac-empty']);
+  });
+
+  test('criterion evidence completes the projection', () => {
+    const item = itemWith(criteriaContract());
+    const events = evidenceEvent([{ checkId: 'test', status: 'pass', source: 'agent' }]);
+    events[0]!.payload = {
+      ...events[0]!.payload,
+      criteria: [{ criterionId: 'ac-empty', status: 'pass', detail: 'Playwright screenshot' }],
+    };
+    expect(projectValidation(item, events)?.acceptance?.complete).toBe(true);
+    expect(() => assertValidationComplete(item, events)).not.toThrow();
+  });
+
+  test('an unwaived dependency violation refuses approval', () => {
+    const item = itemWith(contract(false));
+    const events: WorkItemEvent[] = [
+      {
+        id: 1,
+        workItemId,
+        type: 'dependency.changed',
+        stage: 'implement',
+        actor: 'forge',
+        payload: {
+          added: [{ name: 'brand-new', version: '1.0.0', section: 'dependencies', file: 'package.json' }],
+          removed: [],
+          evaluation: {
+            status: 'violations',
+            violations: [{ package: 'brand-new', reason: 'not_allowlisted' }],
+          },
+        },
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    expect(() => assertValidationComplete(item, events)).toThrow();
+  });
+
+  test('an unexpired waiver clears the dependency gate', () => {
+    const item = itemWith(contract(false));
+    const events: WorkItemEvent[] = [
+      {
+        id: 1,
+        workItemId,
+        type: 'dependency.changed',
+        stage: 'implement',
+        actor: 'forge',
+        payload: {
+          added: [{ name: 'brand-new', version: '1.0.0', section: 'dependencies', file: 'package.json' }],
+          removed: [],
+          evaluation: {
+            status: 'violations',
+            violations: [{ package: 'brand-new', reason: 'not_allowlisted' }],
+          },
+        },
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 2,
+        workItemId,
+        type: 'dependency.waived',
+        stage: 'verify',
+        actor: 'owner',
+        payload: {
+          owner: 'owner',
+          reason: 'internal package',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    expect(() => assertValidationComplete(item, events)).not.toThrow();
+  });
+});

@@ -49,6 +49,20 @@ export interface ValidationConfig {
   enforce?: boolean;
   tiers?: ValidationTier[];
   checks?: ValidationCheck[];
+  /** Ticket/plan criteria the change must evidence (OpenSpec `add-pr-evidence-gates`). */
+  acceptanceCriteria?: AcceptanceCriterion[];
+  /** Optional owner routed a test-change review to (OpenSpec `add-pr-evidence-gates`). */
+  testOwner?: string;
+}
+
+/**
+ * One acceptance criterion (OpenSpec `add-pr-evidence-gates`). A criterion is a behavioural
+ * statement, not a command: evidence is a command output, artifact or manual confirmation.
+ */
+export interface AcceptanceCriterion {
+  id: string;
+  title: string;
+  required?: boolean;
 }
 
 export interface ValidationContract {
@@ -59,6 +73,8 @@ export interface ValidationContract {
   createdAt: string;
   enforce: boolean;
   checks: ValidationCheck[];
+  /** Criteria the verify stage maps to evidence; empty/absent means no functional gate. */
+  acceptanceCriteria?: AcceptanceCriterion[];
   risks: string[];
   source: 'factory' | 'inferred' | 'work-item';
 }
@@ -82,11 +98,38 @@ export interface ValidationCheckResult {
   evidence?: ValidationEvidence;
 }
 
+/** Agent-reported evidence for one acceptance criterion. */
+export interface CriterionEvidence {
+  criterionId: string;
+  status: 'pass' | 'fail';
+  detail?: string;
+}
+
+export interface AcceptanceCriterionResult {
+  criterion: AcceptanceCriterion;
+  status: ValidationCheckStatus;
+  evidence?: CriterionEvidence;
+}
+
+export interface AcceptanceProjection {
+  criteria: AcceptanceCriterionResult[];
+  complete: boolean;
+  missing: string[];
+}
+
+/** Parsed verify report: check evidence plus optional acceptance-criteria evidence. */
+export interface ValidationReport {
+  evidence: ValidationEvidence[];
+  criteria: CriterionEvidence[];
+}
+
 export interface ValidationProjection {
   contract: ValidationContract;
   checks: ValidationCheckResult[];
   complete: boolean;
   missing: string[];
+  /** Acceptance criteria projection; absent for contracts without criteria. */
+  acceptance?: AcceptanceProjection;
 }
 
 /** A forge check result (GitHub check run, GitLab pipeline status, ...). */
@@ -102,11 +145,13 @@ export interface ForgeCheck {
  */
 export const VALIDATION_EVIDENCE_INSTRUCTION = [
   'Before you finish, report validation evidence for every check in the validation contract.',
+  'Also report evidence for every acceptance criterion when the contract declares them.',
   'Finish your reply with exactly one fenced JSON block in this shape (no text after it):',
   '```json',
-  '{"validation":[{"id":"<check id>","status":"pass|fail","evidence":"<command/output/artifact>"}]}',
+  '{"validation":[{"id":"<check id>","status":"pass|fail","evidence":"<command/output/artifact>"}],"criteria":[{"id":"<criterion id>","status":"pass|fail","evidence":"<what proves it>"}]}',
   '```',
-  'Use the check id verbatim. Report "fail" when a check did not pass; never omit a check you ran.',
+  'Use the check/criterion id verbatim. Report "fail" when it did not pass; never omit one you ran.',
+  'When the change adds dependencies, also include `"dependencies":[{"name":"<package>","status":"pass|fail","ageDays":<days>,"scorecard":<0-10>,"cves":["<id>"]}]` if registry data is available.',
 ].join('\n');
 
 const FENCED_JSON_RE = /```json\s*([\s\S]*?)```/gi;
@@ -160,12 +205,31 @@ function toEvidence(entry: unknown): ValidationEvidence | null {
   };
 }
 
+function toCriterion(entry: unknown): CriterionEvidence | null {
+  if (!isRecord(entry)) return null;
+  const id = entry.id;
+  const status = entry.status;
+  if (typeof id !== 'string' || id.trim().length === 0) return null;
+  if (status !== 'pass' && status !== 'fail') return null;
+  const detail =
+    typeof entry.evidence === 'string'
+      ? entry.evidence
+      : typeof entry.detail === 'string'
+        ? entry.detail
+        : undefined;
+  return {
+    criterionId: id,
+    status,
+    ...(detail !== undefined ? { detail } : {}),
+  };
+}
+
 /**
  * Parses the last fenced ```json block that contains a `validation` array. Malformed
  * entries are ignored; a malformed block falls through to the previous one.
  */
-export function parseValidationEvidence(text: string): ValidationEvidence[] {
-  if (typeof text !== 'string' || text.length === 0) return [];
+export function parseValidationReport(text: string): ValidationReport {
+  if (typeof text !== 'string' || text.length === 0) return { evidence: [], criteria: [] };
   const blocks: string[] = [];
   FENCED_JSON_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -188,9 +252,49 @@ export function parseValidationEvidence(text: string): ValidationEvidence[] {
       const mapped = toEvidence(entry);
       if (mapped) evidence.push(mapped);
     }
-    return evidence;
+    const criteria: CriterionEvidence[] = [];
+    if (Array.isArray(parsed.criteria)) {
+      for (const entry of parsed.criteria) {
+        const mapped = toCriterion(entry);
+        if (mapped) criteria.push(mapped);
+      }
+    }
+    return { evidence, criteria };
   }
-  return [];
+  return { evidence: [], criteria: [] };
+}
+
+/** Backwards-compatible check-only parser. */
+export function parseValidationEvidence(text: string): ValidationEvidence[] {
+  return parseValidationReport(text).evidence;
+}
+
+/**
+ * Projects acceptance criteria against agent evidence. A criterion without evidence is
+ * `missing`; a required missing criterion makes the projection incomplete.
+ */
+export function evaluateAcceptanceCriteria(
+  contract: { acceptanceCriteria?: AcceptanceCriterion[] },
+  evidence: CriterionEvidence[] = [],
+): AcceptanceProjection {
+  const explicit = new Map<string, CriterionEvidence>();
+  for (const item of evidence) explicit.set(item.criterionId, item);
+
+  const criteria: AcceptanceCriterionResult[] = (contract.acceptanceCriteria ?? []).map(
+    (criterion) => {
+      const found = explicit.get(criterion.id);
+      if (found) {
+        return { criterion, status: found.status, evidence: found };
+      }
+      return { criterion, status: 'missing' };
+    },
+  );
+
+  const missing = criteria
+    .filter((result) => (result.criterion.required ?? true) && result.status !== 'pass')
+    .map((result) => result.criterion.id);
+
+  return { criteria, complete: missing.length === 0, missing };
 }
 
 function normalize(value: string): string {

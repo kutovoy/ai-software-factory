@@ -850,6 +850,15 @@ export async function FactoryWorkflow(
         return finish('done', stage);
       }
 
+      // Final attestation (OpenSpec `add-pr-evidence-gates`): record after the ship gate so
+      // human approvals (verify/review/ship) are part of the evidence, and before any merge
+      // or queue enqueue so the merge gate verifies the exact commit the PR carries.
+      try {
+        await workItems.recordEvidenceAttestation({ workItemId: input.workItemId });
+      } catch {
+        // Best-effort: the merge queue treats a missing attestation as a human stop.
+      }
+
       if (effectiveMergePolicy === 'disabled') {
         await runExperimentCleanup(stage);
         await workItems.setWorkItemStatusActivity({

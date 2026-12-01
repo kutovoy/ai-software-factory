@@ -315,3 +315,42 @@ describe('merge queue — pre-merge failures', () => {
     expect(repoKey(REPO)).toBe('acme/api-service');
   });
 });
+
+describe('merge queue — evidence attestation', () => {
+  test('refuses an item without a valid attestation and keeps the clean item', async () => {
+    const forge = new FakeForge();
+    forge.seedRepo(REPO, { 'README.md': '# api\n' });
+    const items = await seedPrs(forge, ['factory/wi_1', 'factory/wi_2']);
+    items[0]!.workItemId = 'wi_1';
+    items[1]!.workItemId = 'wi_2';
+    const events: MergeQueueEvent[] = [];
+
+    const result = await runMergeBatch(batchOf(items), {
+      forge,
+      repo: REPO,
+      attestation: async (item) =>
+        item.workItemId === 'wi_1'
+          ? { ok: false, reason: 'attestation_stale', detail: 'head moved' }
+          : { ok: true },
+      hooks: { onEvent: (event) => void events.push(event) },
+    });
+
+    expect(result.needsHuman.map((item) => item.workItemId)).toEqual(['wi_1']);
+    expect(result.merged.map((item) => item.workItemId)).toEqual(['wi_2']);
+    expect(items[0]!.evidence?.reason).toBe('attestation_stale');
+    expect(
+      events.some(
+        (event) => event.type === 'merge.item.needs_human' && event.payload?.reason === 'attestation_stale',
+      ),
+    ).toBe(true);
+  });
+
+  test('no attestation hook keeps the previous behaviour', async () => {
+    const forge = new FakeForge();
+    forge.seedRepo(REPO, { 'README.md': '# api\n' });
+    const items = await seedPrs(forge, ['factory/wi_3']);
+    const result = await runMergeBatch(batchOf(items), { forge, repo: REPO });
+    expect(result.merged).toHaveLength(1);
+    expect(result.needsHuman).toHaveLength(0);
+  });
+});

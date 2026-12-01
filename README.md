@@ -39,6 +39,14 @@ This project is that factory, built to be **self-hosted, inspectable and yours**
 
 Short, dated highlights of user-visible changes. Full detail lives in `docs/STATUS.md`.
 
+- **2026-11-29 — PR evidence gates.** Four merge-gate gaps closed: (1) a patch that deletes or rewrites an
+  existing assertion/test records `test.change_review` and cannot auto-approve without a human approval or a
+  bounded waiver; (2) `quality.dependencies` checks added packages against an allowlist/denylist, minimum age,
+  OpenSSF Scorecard and CVE evidence (version bumps are not treated as new); (3) `validation.acceptanceCriteria`
+  maps each criterion to evidence and stops the verify gate on a missing required criterion; (4) a
+  commit-bound `evidence.attestation` (SHA-256 over validation, acceptance, test-change, dependency, waiver and
+  approval facts) is verified by the merge queue against the branch head. `POST /work-items/{id}/waivers`
+  records a bounded waiver; the review packet and Inbox render the new evidence.
 - **2026-11-26 — Verification, readiness and compounding hardening.** A `regression` validation tier requires a
   pre-patch proof when a patch changes a test file: a test that already passes before the fix stops the verify
   gate (`regression.missing`), as does a test that still fails or a command that cannot run. Comprehension debt

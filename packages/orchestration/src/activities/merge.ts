@@ -31,6 +31,7 @@ import { loadConfig } from '../config';
 import { ensureMergeQueueWorkflow } from '../merge-client';
 import type { MergeQueueBatchOutcome } from '../types';
 import { factoryRepo, getForge } from './forge';
+import { verifyEvidenceAttestation } from './work-items';
 
 /**
  * Merge queue activities (spec `merge-queue`, ADR-022).
@@ -216,14 +217,38 @@ export async function executeMergeBatchActivity(
   };
 
   const config = loadConfig();
+  const forgeBackend = getForge();
   let result;
   try {
     result = await runMergeBatch(engineBatch, {
-      forge: getForge(),
+      forge: forgeBackend,
       repo,
       batchSize: args.batchSize ?? config.mergeBatchSize,
       checksTimeoutMs: args.checksTimeoutMs ?? config.mergeChecksTimeoutMs,
       pollIntervalMs: args.pollIntervalMs ?? config.mergeChecksPollMs,
+      // Evidence gate (OpenSpec `add-pr-evidence-gates`): the attestation must match the
+      // current branch head. A stale attestation (a push after verify) is a human stop.
+      attestation: async (item) => {
+        if (!item.workItemId) return { ok: true };
+        try {
+          const head = await forgeBackend.checkout({ repo, ref: item.head });
+          const verdict = await verifyEvidenceAttestation({
+            workItemId: item.workItemId,
+            commit: head.commit,
+          });
+          return {
+            ok: verdict.ok,
+            reason: verdict.reason,
+            ...(verdict.detail ? { detail: verdict.detail } : {}),
+          };
+        } catch (error) {
+          return {
+            ok: false,
+            reason: 'attestation_invalid',
+            detail: error instanceof Error ? error.message : String(error),
+          };
+        }
+      },
       hooks: {
         onItem: async (item) => {
           await updateMergeBatchItem(sql, {

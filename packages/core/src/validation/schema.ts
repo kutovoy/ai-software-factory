@@ -21,12 +21,22 @@ export const validationCheckSchema = z
   })
   .strict();
 
+export const acceptanceCriterionSchema = z
+  .object({
+    id: z.string().min(1).max(120),
+    title: z.string().min(1).max(300),
+    required: z.boolean().default(true),
+  })
+  .strict();
+
 export const validationConfigSchema = z
   .object({
     enabled: z.boolean().default(true),
     enforce: z.boolean().default(false),
     tiers: z.array(z.enum(VALIDATION_TIERS)).optional(),
     checks: z.array(validationCheckSchema).optional(),
+    acceptanceCriteria: z.array(acceptanceCriterionSchema).max(50).optional(),
+    testOwner: z.string().min(1).max(120).optional(),
   })
   .strict();
 
@@ -39,6 +49,7 @@ export const validationContractSchema = z
     createdAt: z.string().min(1),
     enforce: z.boolean().default(false),
     checks: z.array(validationCheckSchema).min(1),
+    acceptanceCriteria: z.array(acceptanceCriterionSchema).max(50).default([]),
     risks: z.array(z.string()).default([]),
     source: z.enum(['factory', 'inferred', 'work-item']),
   })

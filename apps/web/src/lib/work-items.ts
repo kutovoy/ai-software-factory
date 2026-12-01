@@ -533,6 +533,56 @@ export function reviewPacket(events: WorkItemEvent[]): ReviewPacketWire | null {
   const blastRadius = recordOf(payload.blastRadius);
   const standards = recordOf(payload.standards);
   const comprehension = recordOf(payload.comprehension);
+  const testChange = recordOf(payload.testChangeReview);
+  const dependencies = recordOf(payload.dependencies);
+  const attestation = recordOf(payload.attestation);
+  const criteria = Array.isArray(payload.acceptanceCriteria)
+    ? payload.acceptanceCriteria.flatMap((entry) => {
+        const record = recordOf(entry);
+        const criterion = recordOf(record.criterion);
+        if (typeof criterion.id !== 'string' || criterion.id.length === 0) return [];
+        const status: 'pass' | 'fail' | 'missing' =
+          record.status === 'pass' || record.status === 'fail' || record.status === 'missing'
+            ? record.status
+            : 'missing';
+        return [
+          {
+            id: criterion.id,
+            title: stringOf(criterion.title) || criterion.id,
+            required: criterion.required !== false,
+            status,
+          },
+        ];
+      })
+    : undefined;
+  const dependencyViolations = Array.isArray(dependencies.violations)
+    ? dependencies.violations.flatMap((entry) => {
+        const record = recordOf(entry);
+        if (typeof record.package !== 'string' || record.package.length === 0) return [];
+        return [
+          {
+            package: record.package,
+            reason: stringOf(record.reason) || 'violation',
+            ...(typeof record.detail === 'string' ? { detail: record.detail } : {}),
+          },
+        ];
+      })
+    : [];
+  const dependencyChanges = (value: unknown) =>
+    Array.isArray(value)
+      ? value.flatMap((entry) => {
+          const record = recordOf(entry);
+          if (typeof record.name !== 'string' || record.name.length === 0) return [];
+          return [
+            {
+              name: record.name,
+              version: stringOf(record.version),
+              section: stringOf(record.section),
+              file: stringOf(record.file),
+            },
+          ];
+        })
+      : [];
 
   return {
     riskTier: riskTier as RiskTierWire,
@@ -614,6 +664,53 @@ export function reviewPacket(events: WorkItemEvent[]): ReviewPacketWire | null {
         }
       : {}),
     ...(typeof payload.contextPackRef === 'string' ? { contextPackRef: payload.contextPackRef } : {}),
+    ...(Object.keys(testChange).length > 0
+      ? {
+          testChangeReview: {
+            required: testChange.required === true,
+            status:
+              testChange.status === 'pending' ||
+              testChange.status === 'approved' ||
+              testChange.status === 'waived' ||
+              testChange.status === 'not_required'
+                ? testChange.status
+                : 'not_required',
+            testFiles: stringList(testChange.testFiles),
+            deletedAssertions: numberOf(testChange.deletedAssertions) ?? 0,
+            owner: typeof testChange.owner === 'string' ? testChange.owner : null,
+            reason: stringOf(testChange.reason),
+          },
+        }
+      : {}),
+    ...(Object.keys(dependencies).length > 0
+      ? {
+          dependencies: {
+            status:
+              dependencies.status === 'violations' ||
+              dependencies.status === 'waived' ||
+              dependencies.status === 'unknown'
+                ? dependencies.status
+                : 'pass',
+            added: dependencyChanges(dependencies.added),
+            removed: dependencyChanges(dependencies.removed),
+            violations: dependencyViolations,
+          },
+        }
+      : {}),
+    ...(criteria ? { acceptanceCriteria: criteria } : {}),
+    ...(Object.keys(attestation).length > 0 && typeof attestation.commit === 'string'
+      ? {
+          attestation: {
+            commit: attestation.commit,
+            hash: stringOf(attestation.hash),
+            createdAt: stringOf(attestation.createdAt),
+            validationComplete: recordOf(attestation.validation).complete === true,
+            acceptanceComplete: recordOf(attestation.acceptance).complete === true,
+            testChange: stringOf(attestation.testChange),
+            dependencies: stringOf(attestation.dependencies),
+          },
+        }
+      : {}),
   };
 }
 

@@ -145,6 +145,29 @@ export interface StandardsStatus {
   status: 'pass' | 'exceeded';
 }
 
+/**
+ * Dependency gate (OpenSpec `add-pr-evidence-gates`). Every field is optional so a factory
+ * that never declares the block keeps the previous behaviour: count-only slop budget.
+ */
+export interface DependencyPolicy {
+  /** Exact names or `@scope/*` prefixes allowed to be added; empty means no allowlist. */
+  allow: string[];
+  /** Exact names or `@scope/*` prefixes that are always blocked. */
+  deny: string[];
+  /** Added packages published more recently than this are blocked when age is known. */
+  maxAgeDays?: number;
+  /** Added packages below this OpenSSF Scorecard are blocked when a score is supplied. */
+  minScorecard?: number;
+  /** Require per-package registry evidence before the gate passes. */
+  requireRegistryEvidence: boolean;
+}
+
+export const DEFAULT_DEPENDENCY_POLICY: DependencyPolicy = {
+  allow: [],
+  deny: [],
+  requireRegistryEvidence: false,
+};
+
 /** The factory's optional `quality` block. */
 export interface QualityConfig {
   slopBudget?: SlopBudgetConfig;
@@ -156,6 +179,8 @@ export interface QualityConfig {
   reviewCapacity?: ReviewCapacityConfig;
   /** Public-API/schema blast-radius caps (change `add-risk-aware-routing-and-standards`). */
   standards?: QualityStandards;
+  /** Added-dependency policy (OpenSpec `add-pr-evidence-gates`). */
+  dependencies?: DependencyPolicy;
 }
 
 /** Per-file counts derived from a unified diff. */

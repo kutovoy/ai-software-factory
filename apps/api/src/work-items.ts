@@ -1060,6 +1060,80 @@ export async function submitGateDecisionForApi(
   };
 }
 
+export interface WaivePrEvidenceBody {
+  kind: 'test_change' | 'dependency';
+  owner: string;
+  reason: string;
+  expiresAt?: string;
+}
+
+export const waivePrEvidenceBodySchema = z
+  .object({
+    kind: z.enum(['test_change', 'dependency']),
+    owner: z.string().min(1).max(120),
+    reason: z.string().min(1).max(1000),
+    expiresAt: z.string().datetime().optional(),
+  })
+  .strict();
+
+export interface WaiverResult {
+  workItemId: string;
+  kind: WaivePrEvidenceBody['kind'];
+  owner: string;
+  reason: string;
+  expiresAt: string | null;
+  eventType: 'test.change_waived' | 'dependency.waived';
+}
+
+/**
+ * Records a bounded PR-evidence waiver (OpenSpec `add-pr-evidence-gates`). Waivers are
+ * append-only events; an expired `expiresAt` is ignored by the gate, so a waiver never
+ * silently outlives the review that granted it.
+ */
+export async function waivePrEvidenceForApi(
+  workItemId: string,
+  request: WaivePrEvidenceBody,
+  viewer: Viewer | null = null,
+  factoryId: string | null = null,
+): Promise<WaiverResult> {
+  const sql = getSql();
+  const item = await getWorkItem(sql, workItemId);
+  if (!item) throw workItemNotFound(workItemId);
+  if (!canAccess(viewer, item.createdBy)) throw workItemNotFound(workItemId);
+  if (factoryId && item.factoryId !== factoryId) throw workItemNotFound(workItemId);
+
+  const eventType =
+    request.kind === 'test_change' ? 'test.change_waived' : 'dependency.waived';
+  const expiresAt = request.expiresAt ?? null;
+  await appendWorkItemEvent(sql, {
+    workItemId,
+    type: eventType,
+    stage: 'verify',
+    actor: request.owner,
+    payload: {
+      owner: request.owner,
+      reason: request.reason,
+      ...(expiresAt ? { expiresAt } : {}),
+    },
+  });
+
+  log('info', 'pr_evidence_waived', {
+    workItemId,
+    kind: request.kind,
+    owner: request.owner,
+    expiresAt,
+  });
+
+  return {
+    workItemId,
+    kind: request.kind,
+    owner: request.owner,
+    reason: request.reason,
+    expiresAt,
+    eventType,
+  };
+}
+
 export interface AutonomyResult {
   factory: string;
   enabled: boolean;

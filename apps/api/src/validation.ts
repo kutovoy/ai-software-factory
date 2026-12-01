@@ -1,7 +1,9 @@
 import {
+  evaluateAcceptanceCriteria,
   evaluateValidationContract,
   validationContractSchema,
   validationEvidenceSchema,
+  type CriterionEvidence,
   type ForgeCheck,
   type ValidationEvidence,
   type ValidationProjection,
@@ -58,6 +60,73 @@ function parseForgeChecks(payload: Record<string, unknown> | undefined): ForgeCh
   return checks;
 }
 
+/** Parses the verify agent's acceptance-criteria evidence; malformed entries are dropped. */
+function parseCriteria(payload: Record<string, unknown> | undefined): CriterionEvidence[] {
+  const raw = payload?.criteria;
+  if (!Array.isArray(raw)) return [];
+  const criteria: CriterionEvidence[] = [];
+  for (const entry of raw) {
+    const record = asRecord(entry);
+    if (!record) continue;
+    const criterionId = record.criterionId;
+    const status = record.status;
+    if (typeof criterionId !== 'string' || criterionId.length === 0) continue;
+    if (status !== 'pass' && status !== 'fail') continue;
+    criteria.push({
+      criterionId,
+      status,
+      ...(typeof record.detail === 'string' ? { detail: record.detail } : {}),
+    });
+  }
+  return criteria;
+}
+
+/** Newest unexpired waiver of `type`; expired waivers are ignored. */
+function activeWaiver(events: WorkItemEvent[], type: string): boolean {
+  const now = Date.now();
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event?.type !== type) continue;
+    const expiresAt = event.payload?.expiresAt;
+    if (typeof expiresAt === 'string') {
+      const at = Date.parse(expiresAt);
+      if (Number.isFinite(at) && at <= now) continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** True when an existing test/assertion change still lacks a human approval or waiver. */
+function testChangePending(events: WorkItemEvent[]): boolean {
+  const required = [...events].reverse().find((event) => event.type === 'test.change_review');
+  if (!required) return false;
+  if (activeWaiver(events, 'test.change_waived')) return false;
+  return !events.some(
+    (event) =>
+      event.type === 'gate.decided' &&
+      event.stage === 'verify' &&
+      event.payload?.decision === 'approve' &&
+      event.payload?.automatic !== true,
+  );
+}
+
+/** Dependency violation summary from the newest `dependency.changed` event, if unwaived. */
+function dependencyViolations(events: WorkItemEvent[]): string[] {
+  const changed = [...events].reverse().find((event) => event.type === 'dependency.changed');
+  if (!changed) return [];
+  if (activeWaiver(events, 'dependency.waived')) return [];
+  const evaluation = asRecord(changed.payload.evaluation);
+  if (!evaluation || evaluation.status !== 'violations') return [];
+  const raw = evaluation.violations;
+  if (!Array.isArray(raw)) return ['dependency policy violations'];
+  return raw.flatMap((entry) => {
+    const record = asRecord(entry);
+    if (!record || typeof record.package !== 'string') return [];
+    return [`${record.package}:${typeof record.reason === 'string' ? record.reason : 'violation'}`];
+  });
+}
+
 /** Newest event of `type` from the chronological event list. */
 function newestEvent(events: WorkItemEvent[], type: string): WorkItemEvent | null {
   for (let index = events.length - 1; index >= 0; index -= 1) {
@@ -86,17 +155,32 @@ export function projectValidation(
   const checksEvent = newestEvent(events, 'checks.recorded');
   const forgeChecks = parseForgeChecks(checksEvent?.payload);
 
-  return evaluateValidationContract(parsed.data, evidence, forgeChecks);
+  const contract = parsed.data;
+  const projection = evaluateValidationContract(contract, evidence, forgeChecks);
+  if ((contract.acceptanceCriteria ?? []).length === 0) return projection;
+  return {
+    ...projection,
+    acceptance: evaluateAcceptanceCriteria(
+      contract,
+      parseCriteria(evidenceEvent?.payload),
+    ),
+  };
 }
 
 /**
  * Refuses a verify-gate approval while the contract is enforced and required evidence is
- * missing. A projection-less item and an advisory (`enforce: false`) contract never block.
+ * missing, or a dependency violation is unwaived. A projection-less item and an advisory
+ * (`enforce: false`) contract never block on checks; a missing acceptance criterion is shown
+ * to the human gate (an agent gate already refuses it) rather than silently approving.
  */
 export function assertValidationComplete(item: WorkItem, events: WorkItemEvent[]): void {
   const projection = projectValidation(item, events);
   if (!projection) return;
-  if (projection.contract.enforce && !projection.complete) {
-    throw validationIncomplete(item.id, projection.missing);
+  const missing: string[] = [];
+  if (projection.contract.enforce && !projection.complete) missing.push(...projection.missing);
+  if (projection.contract.enforce && projection.acceptance) {
+    missing.push(...projection.acceptance.missing.map((id) => `criterion ${id}`));
   }
+  missing.push(...dependencyViolations(events));
+  if (missing.length > 0) throw validationIncomplete(item.id, missing);
 }

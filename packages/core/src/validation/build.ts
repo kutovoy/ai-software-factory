@@ -187,6 +187,11 @@ export function buildValidationContract(input: BuildValidationContractInput): Va
     createdAt: input.createdAt,
     enforce: input.config?.enforce ?? false,
     checks,
+    acceptanceCriteria: (input.config?.acceptanceCriteria ?? []).map((criterion) => ({
+      id: criterion.id,
+      title: criterion.title,
+      required: criterion.required ?? true,
+    })),
     risks: [],
     source: explicit.length > 0 ? 'factory' : 'inferred',
   };

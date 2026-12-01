@@ -3,6 +3,52 @@
 Long-running platform project, phased. Each phase ends with a demoable artifact and an OpenSpec change
 that is validated + archived. Phases 1–3 are solo-on-Mac; phase 6 opens the cloud/multi-tenant path.
 
+## Next important task — Vercel Board integration (2026-12-01)
+
+**Target:** [`vercel/board`](https://github.com/vercel/board) — a message board for people and coding agents
+(channels, threads, tasks, watchers, and Slack/GitHub/Linear sync). The integration makes the board the
+human/agent collaboration surface and an intake source; the factory stays the source of truth for definitions,
+runs, gates and evidence.
+
+**Why now:** the factory already has durable work items, gates, review packets and a commit-bound attestation.
+Board supplies the missing conversation layer: a thread per work item, verified identities for people and
+agents, task leases, and one log that can carry Slack/GitHub/Linear replies into the same discussion.
+
+**Scope (one OpenSpec change, `add-vercel-board-integration`):**
+
+1. **Intake.** A Board watcher (`message.posted` on configured channels) creates a work item with
+   `source: board` and `sourceRef {channel, threadId, messageId, url}`. Deduplicate by Board message id; ignore
+   replies, agent-authored messages unless explicitly allowed, and channels the factory did not opt into.
+2. **Thread projection.** Triage/spec/plan/implement/review/verify/ship transitions, gate requests, validation
+   and attestation status, PR links, merge and experiment results post as replies in the work item's thread.
+   One thread per work item; no duplicate cross-posting to Slack/GitHub/Linear (Board sync owns that).
+3. **Gate decisions.** Structured replies (`/approve`, `/request_changes`, `/reject` + reason) from a verified
+   human identity record the gate decision. Board identity maps to the factory actor; an agent approval never
+   fills a human slot. Decisions are idempotent by message id. High-risk work still requires the console gate.
+4. **Tasks and leases.** Board tasks map to a work-item queue; `claim` is a lease that prevents double dispatch,
+   `complete` records the outcome. Task labels map to channel/risk tier.
+5. **Identity and secrets.** Hosted Board identity is Vercel identity; a local/self-hosted board uses the
+   factory's Keycloak/OIDC or a signed token. No auto-created accounts; map to an existing factory user or keep
+   the actor external and require a console approval for privileged gates. Board credentials live in Vercel
+   Connect or a secret reference, never in definitions, logs or API responses. Verify message identity and
+   webhook ids; never trust message text for the actor.
+6. **Config.** `integrations.board` (`enabled`, `team`, `channel`, `gateCommands`, `agentProfile`, `secretRef`).
+   Development uses a local board (`npx @vercel/board serve`, or `local({memory:true})` in tests); production may
+   use the hosted team board. Node 22.18+ is required by `@vercel/board`.
+7. **Events/API/UI.** Events `board.message.received`, `board.message.posted`, `board.task.claimed`,
+   `board.task.completed`, `board.reply.linked`; a thread projection on work-item detail and Inbox; source badge
+   `board`; help, README and OpenAPI updated.
+8. **Tests.** Watcher idempotency, thread projection, gate-command parsing, lease conflict, identity/signature
+   rejection, no secrets in logs; a Playwright flow (board message → work item → gate reply → thread update);
+   smoke with the in-memory local board; a hello-world cycle.
+
+**Guardrails:** Board must not become a second definition store; no board token in the DB/logs; no agent
+self-approval; a Board outage must degrade to the console, not block the loop. Record the identity bridge as an
+ADR (hosted vs local board) before implementation.
+
+**Exit:** a Board message opens a work item, the thread carries the whole loop, a verified human reply decides a
+gate, and the merge/experiment evidence is visible in the same thread.
+
 ## Phase 0 — Research & foundation ✅ (2026-10-28)
 - OpenSpec initialized, `AGENTS.md`, brief, glossary, ADRs, research corpus.
 - YouTube toolkit (`tools/yt`) + Warp talk analysis + UI nav map.
@@ -141,6 +187,46 @@ maintenance template are follow-ups.
 risk-aware routing (high risk → deep tier), `quality.standards` public API/schema caps with a review-gate stop
 condition and packet/Inbox UI. Gate waits already release the runner sandbox; code mode remains
 harness-dependent and is deferred rather than shipped as a no-op flag.
+
+## PR verification backlog (Safe Software Factory, 2026-11-29)
+
+Source: Andrew Finch (Sonar), *Building a Safe Software Factory*, AI Engineer CODE 2026, 3:11:04–3:25:00;
+research note `research/safe-software-factory-pr-checks.md`. The framing is that a merge gate consumes
+**evidence**, not green job names, and that verification runs in four loops (PR, post-deploy, maintenance,
+knowledge).
+
+Implemented in OpenSpec `add-pr-evidence-gates` (2026-11-29):
+
+1. **Test-change review.** Existing assertions/tests changed or deleted require a human approval or a
+   bounded waiver; new tests are not blocked.
+2. **Dependency allowlist + registry evidence.** Denylist/allowlist, minimum package age, minimum OpenSSF
+   Scorecard and CVE evidence; version bumps are not treated as new dependencies.
+3. **Functional validation against acceptance criteria.** Criterion → evidence → pass/fail/missing; a
+   missing required criterion stops the verify gate.
+4. **SHA-bound evidence attestation.** Commit, tool versions, validation/acceptance/test-change/dependency
+   status, waivers, human vs agent approvals and a SHA-256 hash; the merge queue refuses a stale attestation.
+
+Still to do, in rough priority order:
+
+5. **Cross-repo impact + contract tests.** Dependency graph, `oasdiff`/Pact/Schemathesis on API/schema
+   changes; flag consumer repos and require owner acknowledgement.
+6. **Cross-PR collision analysis.** Overlapping files/symbols, same migration version, same dependency bump,
+   stack order — before the merge queue sees the stack.
+7. **Review convergence cap.** Stop agent review at three rounds, dedupe findings by stable id, review only
+   the new diff after round one, tag Important/Nit/Pre-existing.
+8. **Ephemeral environment + required E2E for UI changes.** Real dependencies, not mocks; screenshot/video
+   evidence; preview URL on the PR.
+9. **Mutation testing on changed lines.** Opt-in tier (Stryker/PIT/mutmut); coverage alone is weak.
+10. **Post-deploy observation.** Error rate/latency/saturation vs baseline as evidence, auto-rollback on a
+    guardrail breach.
+11. **Scheduled maintenance loop.** New CVEs/rules, duplication/complexity drift, stale flags → one
+    remediation work item.
+12. **Knowledge loop curation.** Per-directory `REVIEW.md` (failure shape, nit cap, paths to skip, file+line
+    evidence) and a `knowledge.curated` provenance marker.
+13. **Blast-radius score.** Numeric score feeding the existing risk tier and auto-merge routing.
+14. **Secret scan twice.** Push protection plus CI scan; never waive a confirmed secret.
+15. **Dim, not dark.** Explicit autonomy UI/help statement that high-risk changes stop the factory for a
+    human; agent approvals never fill a human slot.
 
 ## What's left (2026-11-07)
 

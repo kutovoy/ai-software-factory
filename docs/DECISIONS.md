@@ -1325,3 +1325,21 @@ programmatic tool API; it is not exposed as a no-op flag.
 **Consequences:** teams can run a small maintenance loop without a second product or a second identity. The
 automation can still produce noise if the repo's lint signal is weak; the slop budget and red-check revert are the
 brakes. A full code-mode implementation waits for a harness capability, not for a UI toggle.
+
+## ADR-063 — PR evidence gates: test changes, dependencies, criteria and a commit-bound attestation
+
+**Status:** accepted (2026-11-29, OpenSpec `add-pr-evidence-gates`).
+**Context:** the loop can generate a passing PR that weakens a test, adds an unvetted dependency, misses the
+ticket's acceptance criteria, or merges after a push invalidated the evidence. Green check names are not evidence.
+**Decision:** (1) a test file that loses an assertion/test declaration records `test.change_review`; an agent gate
+stops, a human verify approval is the approval, and a bounded `test.change_waived` waiver can clear it. (2)
+`quality.dependencies` is opt-in and deterministic: deny/allow (exact or `@scope/*`), minimum age, minimum
+Scorecard and required registry evidence; a package present in both added and removed lines is a version bump.
+(3) `validation.acceptanceCriteria` is opt-in; the verify report carries a `criteria` array and a missing required
+criterion stops the gate. (4) `evidence.attestation` binds the commit, definition commit, tool versions,
+validation/acceptance/test-change/dependency status, waivers, human vs agent approvals and open findings under a
+SHA-256 hash; the merge queue checks the current branch head and refuses a missing, stale or invalid attestation.
+(5) waivers are append-only, owner/reason/expiry bounded, and an expired waiver is ignored.
+**Consequences:** the merge gate consumes recorded evidence instead of job names. New gates are opt-in, so old
+factories validate unchanged. A push after verify invalidates the attestation by design; the next verify run must
+re-attest. Registry evidence is supplied by the verify run or an integration; a missing value is never guessed.

@@ -1,6 +1,18 @@
 # Project status
 
-Last updated: 2026-11-07
+Last updated: 2026-12-01
+
+## Next important task
+
+**Vercel Board integration** ([`vercel/board`](https://github.com/vercel/board)) — mark the board as the
+human/agent collaboration and intake surface for the factory. Planned as one OpenSpec change,
+`add-vercel-board-integration`: a Board watcher creates work items from configured channels (deduped by message
+id), stage/gate/PR/merge/experiment updates post into the same thread, verified human replies decide gates, and
+Board tasks map to leases so two agents never claim the same work. Identity and secrets stay outside the
+factory: hosted Board uses Vercel identity (mapped to an existing factory actor or kept external), a local board
+uses Keycloak/OIDC, and credentials live in Vercel Connect or a secret reference. The factory remains the source
+of truth for definitions and evidence; a Board outage degrades to the console. Full scope, guardrails and exit
+criteria are in `docs/ROADMAP.md` §Next important task. Not implemented yet.
 
 ## Phase
 
@@ -2011,3 +2023,38 @@ the work item, gate and experiment nodes.
   `hello_nextjs_build_the_hello-world_next_js_site` evaluated `true` and verified enabled in Flipt.
 - Console OIDC login with the imported Keycloak `factory-admin` account works; Forgejo and Flipt open
   without a second password.
+
+### PR evidence gates (2026-11-29, OpenSpec `add-pr-evidence-gates`, ADR-063)
+
+Closed the first four PR-review gaps from the Safe Software Factory research note
+(`research/safe-software-factory-pr-checks.md`):
+
+- **Test-change review.** `planTestChangeReview(patch)` flags an existing test file that loses an assertion/test
+  declaration or is deleted. The forge records `test.change_review`; an agent gate reports `request_changes`
+  until a human verify approval or an unexpired `test.change_waived` waiver exists. New tests never block.
+- **Dependency policy.** `quality.dependencies` adds allow/deny (exact or `@scope/*`), `maxAgeDays`,
+  `minScorecard` and `requireRegistryEvidence`. `parseDependencyChanges` separates new packages from version
+  bumps; `dependency.changed` records the evaluation and `dependency.review` carries registry evidence
+  (age/Scorecard/CVEs) from the verify report. Violations stop an agent gate and an unwaived violation blocks a
+  human verify approval.
+- **Acceptance criteria.** `validation.acceptanceCriteria` flows into the contract; the verify report parses a
+  `criteria` array and the projection maps criterion → pass/fail/missing. A missing required criterion makes an
+  agent gate `request_changes` and is shown at the human gate; with `validation.enforce` on, a human approval is
+  refused until the criterion has evidence.
+- **Evidence attestation.** `recordEvidenceAttestation` records `evidence.attestation` bound to the `pr.commit`
+  SHA with tool versions, validation/acceptance/test-change/dependency status, waivers, human vs agent approvals,
+  findings and a SHA-256 hash. The merge queue's optional `attestation` hook resolves the branch head via
+  `forge.checkout` and refuses a missing/stale/invalid attestation as `needs_human`. Advisory contracts record
+  their honest projection but do not block the merge on missing inferred checks.
+- **Waiver API.** `POST /api/v1/factories/{factoryId}/work-items/{id}/waivers` records
+  `{kind, owner, reason, expiresAt?}`; expired waivers are ignored. OpenAPI updated; route parity test passes.
+- **Review packet + console.** The packet carries `testChangeReview`, `dependencies`, `acceptanceCriteria` and
+  `attestation`; the work-item card and Inbox render a compact PR-evidence section. Help and README updated.
+
+Verification (2026-12-01): `bun run typecheck` clean; `bun run test` 1133 pass / 193 skip / 0 fail;
+`bun run ci` passed (typecheck, tests, factory validate/export); `openspec validate --all` 35/35 (change archived
+as `2026-12-01-add-pr-evidence-gates`); smoke passed
+against the rebuilt compose stack; Playwright ran 67 tests with 66 passing and one flaky factory-loop retry that
+passed on the retry, including the merge-queue flow with the attestation hook. The full backlog (items 5–15) is
+recorded in `docs/ROADMAP.md` under "PR verification backlog". The Vercel Board integration is recorded as the
+next important task in `docs/ROADMAP.md` and at the top of this document; it is not implemented.

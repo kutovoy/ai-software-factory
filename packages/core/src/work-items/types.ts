@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import type { RiskTier } from '../governance/risk';
 import type { ProofKind, SlopBudget, StandardsStatus } from '../quality/types';
+import type {
+  DependencyChange,
+  DependencyEvaluation,
+  EvidenceAttestation,
+} from '../quality/pr-evidence';
+import type { AcceptanceCriterionResult } from '../validation/types';
 import { codedString } from '../schema/common';
 import { LOOP_STAGES } from '../stage-graph/graph';
 
@@ -257,6 +263,20 @@ export const WORK_ITEM_EVENT_TYPES = [
   'lesson.proposed',
   /** A human approved a lesson for context packs. */
   'lesson.approved',
+  /** The forge committed the pull request branch; binds evidence to this SHA. */
+  'pr.commit',
+  /** An existing test/assertion was changed or deleted; a review is required. */
+  'test.change_review',
+  /** A bounded waiver approved a test-change review. */
+  'test.change_waived',
+  /** Added dependencies and the policy evaluation recorded by the forge. */
+  'dependency.changed',
+  /** Registry evidence (age, scorecard, CVEs) reported by the verify run. */
+  'dependency.review',
+  /** A bounded waiver approved a dependency violation. */
+  'dependency.waived',
+  /** Commit-bound evidence bundle used by the merge gate. */
+  'evidence.attestation',
 ] as const;
 export type WorkItemEventType = (typeof WORK_ITEM_EVENT_TYPES)[number];
 
@@ -320,4 +340,24 @@ export interface ReviewPacket {
     modulesWithoutOwner: number;
   };
   contextPackRef: string | null;
+  /** Test-change review status (OpenSpec `add-pr-evidence-gates`). */
+  testChangeReview: {
+    required: boolean;
+    status: 'not_required' | 'pending' | 'approved' | 'waived';
+    testFiles: string[];
+    deletedAssertions: number;
+    owner: string | null;
+    reason: string;
+  };
+  /** Added-dependency policy status (OpenSpec `add-pr-evidence-gates`). */
+  dependencies: {
+    status: 'pass' | 'violations' | 'waived' | 'unknown';
+    added: DependencyChange[];
+    removed: DependencyChange[];
+    evaluation: DependencyEvaluation;
+  };
+  /** Acceptance criteria projection (OpenSpec `add-pr-evidence-gates`). */
+  acceptanceCriteria: AcceptanceCriterionResult[];
+  /** Commit-bound evidence attestation (OpenSpec `add-pr-evidence-gates`). */
+  attestation: EvidenceAttestation | null;
 }

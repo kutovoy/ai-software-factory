@@ -194,10 +194,13 @@ import {
   retryWorkItemForApi,
   setAutonomyForApi,
   submitGateDecisionForApi,
+  waivePrEvidenceBodySchema,
+  waivePrEvidenceForApi,
   type AutonomyBody,
   type CancelWorkItemBody,
   type CreateWorkItemBody,
   type RetryWorkItemBody,
+  type WaivePrEvidenceBody,
 } from './work-items';
 import { modelSchema, missionControlBodySchema, missionPlanDecisionBodySchema, missionRetryFeatureBodySchema, type GateDecisionRequest } from '@factory/core';
 import {
@@ -1176,6 +1179,20 @@ export function createApp(config: ApiConfig): Hono {
       record.id,
     );
     return c.json(result);
+  });
+
+  api.post('/factories/:factoryId/work-items/:id/waivers', async (c) => {
+    const body = await json<WaivePrEvidenceBody>(c, waivePrEvidenceBodySchema);
+    const record = await factoryOf(c);
+    return c.json(
+      await waivePrEvidenceForApi(
+        c.req.param('id'),
+        body,
+        viewerOf(config, c.get('user')),
+        record.id,
+      ),
+      201,
+    );
   });
 
   /* -------------------------------------------------------------- missions */

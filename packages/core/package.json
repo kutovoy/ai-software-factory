@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./gates/verdict": "./src/gates/verdict.ts",
     "./governance/policy": "./src/governance/policy.ts",
+    "./quality/pr-evidence": "./src/quality/pr-evidence.ts",
     "./validation/types": "./src/validation/types.ts"
   },
   "dependencies": {

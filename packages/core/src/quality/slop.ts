@@ -2,9 +2,11 @@ import { pathMatchesHighRisk, type RiskTier } from '../governance/risk';
 import { resolveReviewCapacity } from './capacity';
 import { resolveQualityStandards } from './standards';
 import {
+  DEFAULT_DEPENDENCY_POLICY,
   DEFAULT_SLOP_BUDGETS,
   PROOF_KINDS,
   SLOP_BUDGET_TIERS,
+  type DependencyPolicy,
   type ExpectedPain,
   type PatchFileStats,
   type PatchMetrics,
@@ -81,6 +83,36 @@ export interface ResolvedQualityConfig {
   reviewCapacity: ResolvedReviewCapacity;
   /** Public-API/schema caps (change `add-risk-aware-routing-and-standards`). */
   standards: QualityStandards;
+  /** Added-dependency policy (OpenSpec `add-pr-evidence-gates`). */
+  dependencies: DependencyPolicy;
+}
+
+/** Merges a partial dependency policy with the shipped defaults. */
+export function resolveDependencyPolicy(value: unknown): DependencyPolicy {
+  const source = isRecord(value) ? value : {};
+  const allow = Array.isArray(source.allow)
+    ? source.allow.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+    : [];
+  const deny = Array.isArray(source.deny)
+    ? source.deny.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+    : [];
+  const maxAgeDays =
+    typeof source.maxAgeDays === 'number' && Number.isFinite(source.maxAgeDays) && source.maxAgeDays >= 0
+      ? Math.floor(source.maxAgeDays)
+      : undefined;
+  const minScorecard =
+    typeof source.minScorecard === 'number' &&
+    Number.isFinite(source.minScorecard) &&
+    source.minScorecard >= 0
+      ? source.minScorecard
+      : undefined;
+  return {
+    allow,
+    deny,
+    ...(maxAgeDays !== undefined ? { maxAgeDays } : {}),
+    ...(minScorecard !== undefined ? { minScorecard } : {}),
+    requireRegistryEvidence: source.requireRegistryEvidence === true,
+  };
 }
 
 /**
@@ -103,6 +135,7 @@ export function resolveQualityConfig(value: unknown | null | undefined): Resolve
     proof: { requireForUi, kinds: kinds.length > 0 ? kinds : [...PROOF_KINDS] },
     reviewCapacity: resolveReviewCapacity(source.reviewCapacity),
     standards: resolveQualityStandards(source.standards),
+    dependencies: resolveDependencyPolicy(source.dependencies),
   };
 }
 

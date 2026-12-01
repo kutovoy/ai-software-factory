@@ -406,6 +406,43 @@ export interface ReviewPacketDecisionWire {
   ref?: string;
 }
 
+/** Test-change review status (`add-pr-evidence-gates`). Optional on older packets. */
+export interface ReviewPacketTestChangeWire {
+  required: boolean;
+  status: 'not_required' | 'pending' | 'approved' | 'waived';
+  testFiles: string[];
+  deletedAssertions: number;
+  owner: string | null;
+  reason: string;
+}
+
+/** Added-dependency policy status (`add-pr-evidence-gates`). */
+export interface ReviewPacketDependencyWire {
+  status: 'pass' | 'violations' | 'waived' | 'unknown';
+  added: { name: string; version: string; section: string; file: string }[];
+  removed: { name: string; version: string; section: string; file: string }[];
+  violations: { package: string; reason: string; detail?: string }[];
+}
+
+/** Acceptance-criteria projection (`add-pr-evidence-gates`). */
+export interface ReviewPacketCriterionWire {
+  id: string;
+  title: string;
+  required: boolean;
+  status: 'pass' | 'fail' | 'missing';
+}
+
+/** Commit-bound attestation (`add-pr-evidence-gates`). */
+export interface ReviewPacketAttestationWire {
+  commit: string;
+  hash: string;
+  createdAt: string;
+  validationComplete: boolean;
+  acceptanceComplete: boolean;
+  testChange: string;
+  dependencies: string;
+}
+
 /**
  * Standards guard result (`add-risk-aware-routing-and-standards`): measured public-API/schema
  * counts against the factory's resolved caps. Optional on the wire so a packet recorded before
@@ -459,6 +496,10 @@ export interface ReviewPacketWire {
     modulesWithoutOwner: number;
   };
   contextPackRef?: string | null;
+  testChangeReview?: ReviewPacketTestChangeWire;
+  dependencies?: ReviewPacketDependencyWire;
+  acceptanceCriteria?: ReviewPacketCriterionWire[];
+  attestation?: ReviewPacketAttestationWire | null;
 }
 
 export interface GateDecisionVerdictWire {

@@ -17,6 +17,7 @@ import { AGENT_VERDICT_POLICIES } from '../gates/verdict';
 import { guardConfigSchema } from '../guard/types';
 import { DEFAULT_RISK_GOVERNANCE, RISK_TIERS, type RiskTierPolicy } from '../governance/risk';
 import {
+  DEFAULT_DEPENDENCY_POLICY,
   DEFAULT_QUALITY_STANDARDS,
   DEFAULT_REVIEW_CAPACITY,
   DEFAULT_SLOP_BUDGETS,
@@ -179,6 +180,22 @@ export const qualityStandardsSchema = z
   })
   .strict();
 
+/**
+ * Added-dependency gate (OpenSpec `add-pr-evidence-gates`). Empty allow/deny and no
+ * evidence requirement keep the previous count-only behaviour.
+ */
+export const dependencyPolicySchema = z
+  .object({
+    allow: z.array(z.string().min(1).max(200)).max(500).default([]),
+    deny: z.array(z.string().min(1).max(200)).max(500).default([]),
+    maxAgeDays: z.number().int().min(0).max(3650).optional(),
+    minScorecard: z.number().min(0).max(10).optional(),
+    requireRegistryEvidence: z
+      .boolean()
+      .default(DEFAULT_DEPENDENCY_POLICY.requireRegistryEvidence),
+  })
+  .strict();
+
 /** The optional `quality` block; absent means defaults everywhere. */
 export const qualityConfigSchema = z
   .object({
@@ -186,6 +203,7 @@ export const qualityConfigSchema = z
     proof: qualityProofSchema.optional(),
     reviewCapacity: reviewCapacitySchema.optional(),
     standards: qualityStandardsSchema.optional(),
+    dependencies: dependencyPolicySchema.optional(),
   })
   .strict();
 

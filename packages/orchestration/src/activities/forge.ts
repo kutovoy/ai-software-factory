@@ -14,8 +14,12 @@ import {
 } from '@factory/forge';
 import {
   appendWorkItemEvent,
+  evaluateDependencyPolicy,
   getIntegration,
   loadDefinition,
+  parseDependencyChanges,
+  planTestChangeReview,
+  resolveQualityConfig,
   runGuardHooks,
   type GuardReport,
 } from '@factory/core';
@@ -216,6 +220,28 @@ async function recordGuardEvent(
 }
 
 /**
+ * Records a forge evidence event. Best effort: the verdict itself governs the PR, so a
+ * database-less fixture (no work-item row) still exercises the forge path.
+ */
+async function recordForgeEvent(
+  workItemId: string,
+  type: 'test.change_review' | 'dependency.changed' | 'pr.commit',
+  payload: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await appendWorkItemEvent(getSql(), {
+      workItemId,
+      type,
+      stage: 'implement',
+      actor: 'forge',
+      payload,
+    });
+  } catch {
+    // The audit row is advisory here; the forge already returned the commit/PR.
+  }
+}
+
+/**
  * Creates the branch, applies the run's patch to the branch snapshot and commits the
  * resulting files, then opens a pull request referencing the work item (spec: forge
  * abstraction / branch and PR). Never touches the default branch.
@@ -268,6 +294,36 @@ export async function forgeOpenPullRequest(
       });
     }
 
+    const { definition } = loadDefinition(args.factoryRoot);
+    const quality = resolveQualityConfig(definition?.manifest.quality);
+    const testOwner = definition?.manifest.validation?.testOwner ?? null;
+
+    // Test-change review (OpenSpec `add-pr-evidence-gates`): deleting or rewriting an existing
+    // assertion/test is a review stop, not a passing test. New tests never require it.
+    const testChange = planTestChangeReview(patch, testOwner);
+    if (testChange.required) {
+      await recordForgeEvent(args.workItemId, 'test.change_review', {
+        required: true,
+        testFiles: testChange.testFiles,
+        deletedAssertions: testChange.deletedAssertions,
+        owner: testChange.owner,
+        reason: testChange.reason,
+      });
+    }
+
+    // Dependency gate (OpenSpec `add-pr-evidence-gates`): record the added/removed packages and
+    // the deterministic policy evaluation. Registry evidence arrives from the verify run.
+    const dependencyChanges = parseDependencyChanges(patch);
+    if (dependencyChanges.added.length > 0 || dependencyChanges.removed.length > 0) {
+      const evaluation = evaluateDependencyPolicy(dependencyChanges, quality.dependencies);
+      await recordForgeEvent(args.workItemId, 'dependency.changed', {
+        added: dependencyChanges.added,
+        removed: dependencyChanges.removed,
+        policy: quality.dependencies,
+        evaluation,
+      });
+    }
+
     // A rerun can capture a patch that is already on the base branch. The apply path then
     // returns no changes; commit a small audit marker so the PR still has a reviewable diff
     // and the factory loop can complete instead of failing on an empty commit.
@@ -284,7 +340,6 @@ export async function forgeOpenPullRequest(
     // Deterministic guard hooks (roadmap item 4): pure checks on the branch + applied files,
     // before anything is committed. A failure is fail-closed and non-retryable. Deleted
     // files are kept as empty entries so path containment and the file count still see them.
-    const { definition } = loadDefinition(args.factoryRoot);
     const guardedFiles: Record<string, string> = Object.fromEntries(
       commitFiles.map((change) => [change.path, change.content ?? '']),
     );
@@ -317,6 +372,15 @@ export async function forgeOpenPullRequest(
       title: args.title,
       body: args.body,
       workItemId: args.workItemId,
+    });
+
+    // Commit binding for evidence (OpenSpec `add-pr-evidence-gates`): the attestation is only
+    // valid for this SHA; a later push invalidates it until the verify stage attests again.
+    await recordForgeEvent(args.workItemId, 'pr.commit', {
+      commit: commit.sha,
+      branch,
+      prNumber: pull.number,
+      prUrl: pull.url,
     });
 
     return {

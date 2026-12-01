@@ -316,6 +316,67 @@ function reviewPacketOf(value: unknown): ReviewPacket | null {
     : [];
   const reviewerRoles = stringList(record.reviewerRoles);
   const contextPackRef = typeof record.contextPackRef === 'string' ? record.contextPackRef : null;
+  const testChange = recordOf(record.testChangeReview);
+  const dependencies = recordOf(record.dependencies);
+  const dependencyViolations = Array.isArray(dependencies.violations)
+    ? dependencies.violations.flatMap((entry) => {
+        const violation = recordOf(entry);
+        if (typeof violation.package !== 'string' || violation.package.length === 0) return [];
+        return [
+          {
+            package: violation.package,
+            reason: typeof violation.reason === 'string' ? violation.reason : 'violation',
+            ...(typeof violation.detail === 'string' ? { detail: violation.detail } : {}),
+          },
+        ];
+      })
+    : [];
+  const dependencyChanges = (value: unknown) =>
+    Array.isArray(value)
+      ? value.flatMap((entry) => {
+          const change = recordOf(entry);
+          if (typeof change.name !== 'string' || change.name.length === 0) return [];
+          const section: ReviewPacket['dependencies']['added'][number]['section'] =
+            change.section === 'dependencies' ||
+            change.section === 'devDependencies' ||
+            change.section === 'peerDependencies' ||
+            change.section === 'optionalDependencies'
+              ? change.section
+              : 'dependencies';
+          return [
+            {
+              name: change.name,
+              version: typeof change.version === 'string' ? change.version : '',
+              section,
+              file: typeof change.file === 'string' ? change.file : 'package.json',
+            },
+          ];
+        })
+      : [];
+  const acceptanceCriteria: ReviewPacket['acceptanceCriteria'] = Array.isArray(
+    record.acceptanceCriteria,
+  )
+    ? record.acceptanceCriteria.flatMap((entry) => {
+        const result = recordOf(entry);
+        const criterion = recordOf(result.criterion);
+        if (typeof criterion.id !== 'string' || criterion.id.length === 0) return [];
+        const status =
+          result.status === 'pass' || result.status === 'fail' || result.status === 'missing'
+            ? result.status
+            : 'missing';
+        return [
+          {
+            criterion: {
+              id: criterion.id,
+              title: typeof criterion.title === 'string' ? criterion.title : criterion.id,
+              required: criterion.required !== false,
+            },
+            status,
+          },
+        ];
+      })
+    : [];
+  const attestation = recordOf(record.attestation);
   const projectedBlastRadius: ReviewPacket['blastRadius'] = {
     paths: stringList(blastRadius.paths),
     highRiskPaths: stringList(blastRadius.highRiskPaths),
@@ -359,6 +420,54 @@ function reviewPacketOf(value: unknown): ReviewPacket | null {
       modulesWithoutOwner: finiteNumber(comprehension.modulesWithoutOwner),
     },
     contextPackRef,
+    testChangeReview: {
+      required: testChange.required === true,
+      status:
+        testChange.status === 'pending' ||
+        testChange.status === 'approved' ||
+        testChange.status === 'waived' ||
+        testChange.status === 'not_required'
+          ? testChange.status
+          : 'not_required',
+      testFiles: stringList(testChange.testFiles),
+      deletedAssertions: finiteNumber(testChange.deletedAssertions),
+      owner: typeof testChange.owner === 'string' ? testChange.owner : null,
+      reason: typeof testChange.reason === 'string' ? testChange.reason : 'no_test_changes',
+    },
+    dependencies: {
+      status:
+        dependencies.status === 'violations' ||
+        dependencies.status === 'waived' ||
+        dependencies.status === 'unknown'
+          ? dependencies.status
+          : 'pass',
+      added: dependencyChanges(dependencies.added),
+      removed: dependencyChanges(dependencies.removed),
+      evaluation: {
+        status:
+          dependencies.status === 'violations'
+            ? 'violations'
+            : dependencies.status === 'pass'
+              ? 'pass'
+              : 'unknown',
+        added: dependencyChanges(dependencies.added),
+        removed: dependencyChanges(dependencies.removed),
+        violations: dependencyViolations.map((violation) => ({
+          package: violation.package,
+          reason: violation.reason as ReviewPacket['dependencies']['evaluation']['violations'][number]['reason'],
+          ...(violation.detail ? { detail: violation.detail } : {}),
+        })),
+        missingEvidence: [],
+      },
+    },
+    acceptanceCriteria,
+    attestation: typeof attestation.commit === 'string'
+      ? ({
+          ...attestation,
+          version: 'v1alpha1',
+          hash: typeof attestation.hash === 'string' ? attestation.hash : '',
+        } as unknown as ReviewPacket['attestation'])
+      : null,
   };
 }
 

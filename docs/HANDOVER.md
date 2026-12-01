@@ -45,11 +45,14 @@ assertions with thresholds, upstream planning artifacts, vertical-slice features
 `review.packet` events with human review/ship gates for high-risk work. Read
 `docs/SOFTWARE_FACTORY_WEAKNESSES.md` for evidence, failure modes and the P1/P2 backlog.
 
-Next work is the platform list in `docs/ROADMAP.md` §What's left, starting with runner metric retention +
-rollups, service wrappers and the forge proxy websocket E2E. Keep the current guarantees: runner-only tool
-execution, model/harness agnosticism, provider-key boundary, no Temporal/Postgres/provider credentials on
-remote hosts. Do not treat the greenfield `hello-nextjs` mission as brownfield maintainability evidence; the
-longitudinal brownfield benchmark is P1.
+Next work is **Vercel Board integration** ([`vercel/board`](https://github.com/vercel/board), OpenSpec
+`add-vercel-board-integration`): Board becomes the human/agent collaboration and intake surface (a thread per
+work item, verified human gate replies, task leases), while the factory remains the source of truth for
+definitions and evidence. See `docs/ROADMAP.md` §Next important task. After that, the platform list in
+`docs/ROADMAP.md` §What's left, starting with runner metric retention + rollups, service wrappers and the forge
+proxy websocket E2E. Keep the current guarantees: runner-only tool execution, model/harness agnosticism,
+provider-key boundary, no Temporal/Postgres/provider credentials on remote hosts. Do not treat the greenfield
+`hello-nextjs` mission as brownfield maintainability evidence; the longitudinal brownfield benchmark is P1.
 
 Known live caveat: the configured OpenAI mission planner timed out at 10 minutes on the larger high-risk
 artifact prompt. The deterministic planner was used for the live high-risk gate check. Re-run with a faster

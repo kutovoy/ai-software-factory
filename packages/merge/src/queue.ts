@@ -86,6 +86,13 @@ export interface MergeQueueHooks {
   onEvent?: (event: MergeQueueEvent) => void | Promise<void>;
 }
 
+/** Result of a commit-bound attestation check (OpenSpec `add-pr-evidence-gates`). */
+export interface MergeAttestationCheck {
+  ok: boolean;
+  reason?: string;
+  detail?: string;
+}
+
 export interface MergeQueueOptions {
   forge: CodeForge;
   repo: RepoRef;
@@ -110,6 +117,12 @@ export interface MergeQueueOptions {
     batch: MergeQueueBatch;
     merged: MergeQueueItem[];
   }) => Promise<ChecksResult>;
+  /**
+   * Commit-bound evidence check (OpenSpec `add-pr-evidence-gates`). Called before each merge;
+   * a negative answer hands the item to a human instead of merging. Omitted callers keep the
+   * previous behaviour.
+   */
+  attestation?: (item: MergeQueueItem) => Promise<MergeAttestationCheck>;
   hooks?: MergeQueueHooks;
 }
 
@@ -218,6 +231,36 @@ export async function runMergeBatch(
       merged.push(item);
       goodSha = item.commitSha ?? goodSha;
       continue;
+    }
+
+    // Evidence gate (OpenSpec `add-pr-evidence-gates`): no valid attestation for the branch
+    // head means no merge. The item is handed to a human with the reason; nothing is reverted
+    // because nothing merged.
+    if (options.attestation) {
+      let check: MergeAttestationCheck;
+      try {
+        check = await options.attestation(item);
+      } catch (error) {
+        check = { ok: false, reason: 'attestation_invalid', detail: messageOf(error) };
+      }
+      if (!check.ok) {
+        item.status = 'needs_human';
+        item.commitSha = null;
+        item.evidence = {
+          reason: check.reason ?? 'attestation_missing',
+          ...(check.detail ? { detail: check.detail } : {}),
+        };
+        needsHuman.push(item);
+        await saveItem(item);
+        await emit({
+          type: 'merge.item.needs_human',
+          batchId: batch.id,
+          factory: batch.factory,
+          subject: item.id,
+          payload: { pr: item.pullRequestNumber, ...item.evidence },
+        });
+        continue;
+      }
     }
 
     try {

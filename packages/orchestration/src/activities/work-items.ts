@@ -2,26 +2,49 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  DEFAULT_DEPENDENCY_POLICY,
   DEFAULT_QUALITY_STANDARDS,
   DEFAULT_SLOP_BUDGETS,
   PROOF_KINDS,
   appendWorkItemEvent,
   attachPullRequest,
+  evaluateAcceptanceCriteria,
+  evaluateAttestation,
+  evaluateDependencyPolicy,
   evaluateSlopBudget,
   evaluateStandards,
+  evaluateValidationContract,
+  attestationSubject,
   getAutonomyState,
   getWorkItem,
   getWorkItemCancel,
   highRiskPathsTouched,
+  isAttestationShape,
   listWorkItemEvents,
   markWorkItemCancelled,
   parsePatchMetrics,
   recordGateDecision,
   requestGateDecision,
+  resolveQualityConfig,
   setWorkItemStatus,
   transitionWorkItem,
+  validationContractSchema,
+  validationEvidenceSchema,
+  type AcceptanceCriterion,
+  type AcceptanceCriterionResult,
+  type AcceptanceProjection,
   type AgentVerdict,
   type AutonomyState,
+  type DependencyChange,
+  type DependencyEvaluation,
+  type DependencyEvidence,
+  type DependencyPolicy,
+  type EvidenceApproval,
+  type EvidenceAttestation,
+  type EvidenceAttestationPayload,
+  type EvidenceFinding,
+  type EvidenceWaiver,
+  type AttestationVerdict,
   type GateDecisionValue,
   type LoopStage,
   type PatchMetrics,
@@ -31,6 +54,10 @@ import {
   type RiskTier,
   type SlopBudget,
   type StandardsStatus,
+  type ValidationContract,
+  type ValidationEvidence,
+  type ValidationProjection,
+  type CriterionEvidence,
   type WorkItemCancelState,
   type WorkItemEvent,
   type WorkItemStatus,
@@ -232,6 +259,194 @@ function asStringArray(value: unknown): string[] {
     ? value.filter((entry): entry is string => typeof entry === 'string')
     : [];
 }
+
+function newestEvent(events: WorkItemEvent[], type: string): WorkItemEvent | null {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    if (events[index]?.type === type) return events[index] as WorkItemEvent;
+  }
+  return null;
+}
+
+/** Newest unexpired waiver of `type`; an expired waiver is ignored. */
+function activeWaiver(events: WorkItemEvent[], type: string): WorkItemEvent | null {
+  const now = Date.now();
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event?.type !== type) continue;
+    const expiresAt = event.payload?.expiresAt;
+    if (typeof expiresAt === 'string') {
+      const at = Date.parse(expiresAt);
+      if (Number.isFinite(at) && at <= now) continue;
+    }
+    return event;
+  }
+  return null;
+}
+
+function testChangeReviewFromEvents(events: WorkItemEvent[]): ReviewPacket['testChangeReview'] {
+  const required = newestEvent(events, 'test.change_review');
+  if (!required) {
+    return {
+      required: false,
+      status: 'not_required',
+      testFiles: [],
+      deletedAssertions: 0,
+      owner: null,
+      reason: 'no_test_changes',
+    };
+  }
+  const waiver = activeWaiver(events, 'test.change_waived');
+  const approved = [...events].reverse().find(
+    (event) =>
+      event.type === 'gate.decided' &&
+      event.stage === 'verify' &&
+      event.payload?.decision === 'approve' &&
+      event.payload?.automatic !== true,
+  );
+  return {
+    required: true,
+    status: waiver ? 'waived' : approved ? 'approved' : 'pending',
+    testFiles: asStringArray(required.payload.testFiles),
+    deletedAssertions: asNumber(required.payload.deletedAssertions),
+    owner: typeof required.payload.owner === 'string' ? required.payload.owner : null,
+    reason: typeof required.payload.reason === 'string' ? required.payload.reason : 'assertions_removed',
+  };
+}
+
+function dependencyChanges(value: unknown): DependencyChange[] {
+  if (!Array.isArray(value)) return [];
+  const changes: DependencyChange[] = [];
+  for (const entry of value) {
+    const record = asRecord(entry);
+    if (typeof record.name !== 'string' || record.name.length === 0) continue;
+    const section = record.section;
+    if (
+      section !== 'dependencies' &&
+      section !== 'devDependencies' &&
+      section !== 'peerDependencies' &&
+      section !== 'optionalDependencies'
+    ) {
+      continue;
+    }
+    changes.push({
+      name: record.name,
+      version: typeof record.version === 'string' ? record.version : '',
+      section,
+      file: typeof record.file === 'string' ? record.file : 'package.json',
+    });
+  }
+  return changes;
+}
+
+function dependencyEvidenceFromEvents(events: WorkItemEvent[]): DependencyEvidence[] {
+  const event = newestEvent(events, 'dependency.review');
+  const raw = event?.payload?.dependencies;
+  if (!Array.isArray(raw)) return [];
+  const evidence: DependencyEvidence[] = [];
+  for (const entry of raw) {
+    const record = asRecord(entry);
+    if (typeof record.name !== 'string' || record.name.length === 0) continue;
+    if (record.status !== 'pass' && record.status !== 'fail') continue;
+    evidence.push({
+      name: record.name,
+      status: record.status,
+      ...(typeof record.ageDays === 'number' && Number.isFinite(record.ageDays)
+        ? { ageDays: record.ageDays }
+        : {}),
+      ...(typeof record.scorecard === 'number' && Number.isFinite(record.scorecard)
+        ? { scorecard: record.scorecard }
+        : {}),
+      ...(Array.isArray(record.cves)
+        ? {
+            cves: record.cves.filter(
+              (cve): cve is string => typeof cve === 'string' && cve.length > 0,
+            ),
+          }
+        : {}),
+      ...(typeof record.detail === 'string' ? { detail: record.detail } : {}),
+    });
+  }
+  return evidence;
+}
+
+function dependenciesFromEvents(
+  events: WorkItemEvent[],
+  policy: DependencyPolicy = DEFAULT_DEPENDENCY_POLICY,
+): ReviewPacket['dependencies'] {
+  const changed = newestEvent(events, 'dependency.changed');
+  if (!changed) {
+    return {
+      status: 'pass',
+      added: [],
+      removed: [],
+      evaluation: evaluateDependencyPolicy({ added: [], removed: [] }, policy),
+    };
+  }
+  const added = dependencyChanges(changed.payload.added);
+  const removed = dependencyChanges(changed.payload.removed);
+  const storedPolicy = changed.payload.policy;
+  const effectivePolicy: DependencyPolicy =
+    typeof storedPolicy === 'object' && storedPolicy !== null && !Array.isArray(storedPolicy)
+      ? {
+          allow: asStringArray((storedPolicy as Record<string, unknown>).allow),
+          deny: asStringArray((storedPolicy as Record<string, unknown>).deny),
+          ...(typeof (storedPolicy as Record<string, unknown>).maxAgeDays === 'number'
+            ? { maxAgeDays: (storedPolicy as Record<string, unknown>).maxAgeDays as number }
+            : {}),
+          ...(typeof (storedPolicy as Record<string, unknown>).minScorecard === 'number'
+            ? { minScorecard: (storedPolicy as Record<string, unknown>).minScorecard as number }
+            : {}),
+          requireRegistryEvidence:
+            (storedPolicy as Record<string, unknown>).requireRegistryEvidence === true,
+        }
+      : policy;
+  const evaluation = evaluateDependencyPolicy(
+    { added, removed },
+    effectivePolicy,
+    dependencyEvidenceFromEvents(events),
+  );
+  const waiver = activeWaiver(events, 'dependency.waived');
+  const status: ReviewPacket['dependencies']['status'] = waiver
+    ? 'waived'
+    : evaluation.status === 'violations'
+      ? 'violations'
+      : added.length === 0
+        ? 'pass'
+        : evaluation.status === 'unknown'
+          ? 'unknown'
+          : 'pass';
+  return { status, added, removed, evaluation };
+}
+
+function acceptanceCriteriaFromEvents(
+  events: WorkItemEvent[],
+  criteria: AcceptanceCriterion[],
+): ReviewPacket['acceptanceCriteria'] {
+  if (criteria.length === 0) return [];
+  const event = newestEvent(events, 'validation.evidence');
+  const raw = event?.payload?.criteria;
+  const evidence: Array<{ criterionId: string; status: 'pass' | 'fail'; detail?: string }> = [];
+  if (Array.isArray(raw)) {
+    for (const entry of raw) {
+      const record = asRecord(entry);
+      if (typeof record.criterionId !== 'string' || record.criterionId.length === 0) continue;
+      if (record.status !== 'pass' && record.status !== 'fail') continue;
+      evidence.push({
+        criterionId: record.criterionId,
+        status: record.status,
+        ...(typeof record.detail === 'string' ? { detail: record.detail } : {}),
+      });
+    }
+  }
+  return evaluateAcceptanceCriteria({ acceptanceCriteria: criteria }, evidence).criteria;
+}
+
+function attestationFromEvents(events: WorkItemEvent[]): EvidenceAttestation | null {
+  const event = newestEvent(events, 'evidence.attestation');
+  if (!event) return null;
+  return isAttestationShape(event.payload) ? event.payload : null;
+}
+
 
 function asNumber(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -616,6 +831,46 @@ function packetFromPayload(
   const storedActual = asRecord(payload.slopActual);
   const blastRadius = asRecord(payload.blastRadius);
   const comprehension = asRecord(payload.comprehension);
+  const storedTest = asRecord(payload.testChangeReview);
+  const storedDependencies = asRecord(payload.dependencies);
+  const storedEvaluation = asRecord(storedDependencies.evaluation);
+  const storedAdded = dependencyChanges(storedDependencies.added);
+  const storedRemoved = dependencyChanges(storedDependencies.removed);
+  const testStatus =
+    storedTest.status === 'not_required' ||
+    storedTest.status === 'pending' ||
+    storedTest.status === 'approved' ||
+    storedTest.status === 'waived'
+      ? storedTest.status
+      : 'not_required';
+  const dependencyStatus =
+    storedDependencies.status === 'pass' ||
+    storedDependencies.status === 'violations' ||
+    storedDependencies.status === 'waived' ||
+    storedDependencies.status === 'unknown'
+      ? storedDependencies.status
+      : 'unknown';
+  const criteria: AcceptanceCriterionResult[] = Array.isArray(payload.acceptanceCriteria)
+    ? payload.acceptanceCriteria.flatMap((entry) => {
+        const record = asRecord(entry);
+        const criterion = asRecord(record.criterion);
+        if (typeof criterion.id !== 'string' || criterion.id.length === 0) return [];
+        const status =
+          record.status === 'pass' || record.status === 'fail' || record.status === 'missing'
+            ? record.status
+            : 'missing';
+        return [
+          {
+            criterion: {
+              id: criterion.id,
+              title: typeof criterion.title === 'string' ? criterion.title : criterion.id,
+              required: criterion.required !== false,
+            },
+            status,
+          },
+        ];
+      })
+    : [];
   return {
     riskTier:
       payload.riskTier === 'low' || payload.riskTier === 'medium' || payload.riskTier === 'high'
@@ -703,6 +958,49 @@ function packetFromPayload(
       modulesWithoutOwner: asNumber(comprehension.modulesWithoutOwner),
     },
     contextPackRef: typeof payload.contextPackRef === 'string' ? payload.contextPackRef : null,
+    testChangeReview: {
+      required: storedTest.required === true,
+      status: testStatus,
+      testFiles: asStringArray(storedTest.testFiles),
+      deletedAssertions: asNumber(storedTest.deletedAssertions),
+      owner: typeof storedTest.owner === 'string' ? storedTest.owner : null,
+      reason: typeof storedTest.reason === 'string' ? storedTest.reason : 'no_test_changes',
+    },
+    dependencies: {
+      status: dependencyStatus,
+      added: storedAdded,
+      removed: storedRemoved,
+      evaluation: {
+        status:
+          storedEvaluation.status === 'pass' ||
+          storedEvaluation.status === 'violations' ||
+          storedEvaluation.status === 'unknown'
+            ? storedEvaluation.status
+            : storedAdded.length > 0
+              ? 'unknown'
+              : 'pass',
+        added: storedAdded,
+        removed: storedRemoved,
+        violations: Array.isArray(storedEvaluation.violations)
+          ? storedEvaluation.violations.flatMap((entry) => {
+              const record = asRecord(entry);
+              if (typeof record.package !== 'string' || record.package.length === 0) return [];
+              const reason = record.reason;
+              if (typeof reason !== 'string') return [];
+              return [
+                {
+                  package: record.package,
+                  reason: reason as DependencyEvaluation['violations'][number]['reason'],
+                  ...(typeof record.detail === 'string' ? { detail: record.detail } : {}),
+                },
+              ];
+            })
+          : [],
+        missingEvidence: asStringArray(storedEvaluation.missingEvidence),
+      },
+    },
+    acceptanceCriteria: criteria,
+    attestation: isAttestationShape(payload.attestation) ? payload.attestation : null,
   };
 }
 
@@ -739,6 +1037,10 @@ export async function recordReviewPacket(args: {
   definitionCommit?: string;
   /** Resolved public-API/schema caps; defaults to the shipped standards. */
   standards?: QualityStandards;
+  /** Contract acceptance criteria for the packet projection (OpenSpec `add-pr-evidence-gates`). */
+  acceptanceCriteria?: AcceptanceCriterion[];
+  /** Resolved dependency policy; defaults to the shipped policy. */
+  dependencyPolicy?: DependencyPolicy;
 }): Promise<ReviewPacket> {
   const sql = getSql();
   const workItem = await getWorkItem(sql, args.workItemId);
@@ -790,6 +1092,16 @@ export async function recordReviewPacket(args: {
     paths: blastRadius.paths,
   });
   const comprehension = comprehensionFor(metrics.files, metrics.diffLines);
+  const testChangeReview = testChangeReviewFromEvents(events);
+  const dependencies = dependenciesFromEvents(
+    events,
+    args.dependencyPolicy ?? DEFAULT_DEPENDENCY_POLICY,
+  );
+  const acceptanceCriteria = acceptanceCriteriaFromEvents(
+    events,
+    args.acceptanceCriteria ?? [],
+  );
+  const attestation = attestationFromEvents(events);
 
   const packet: ReviewPacket = {
     riskTier: args.riskTier,
@@ -812,6 +1124,10 @@ export async function recordReviewPacket(args: {
     reviewerRoles,
     comprehension,
     contextPackRef: args.contextPackRef ?? null,
+    testChangeReview,
+    dependencies,
+    acceptanceCriteria,
+    attestation,
   };
 
   const stage = args.stage ?? workItem.stage;
@@ -968,4 +1284,214 @@ export async function regressionStatusActivity(args: {
     baseRef: typeof required.payload.baseRef === 'string' ? required.payload.baseRef : null,
     verdict: typeof evaluated?.payload.verdict === 'string' ? evaluated.payload.verdict : null,
   };
+}
+
+/* ------------------------------------------------- PR evidence (attestation) */
+
+function validationEvidenceFromEvents(events: WorkItemEvent[]): ValidationEvidence[] {
+  const event = newestEvent(events, 'validation.evidence');
+  const raw = event?.payload?.checks;
+  if (!Array.isArray(raw)) return [];
+  const evidence: ValidationEvidence[] = [];
+  for (const entry of raw) {
+    const parsed = validationEvidenceSchema.safeParse(entry);
+    if (parsed.success) evidence.push(parsed.data);
+  }
+  return evidence;
+}
+
+function criterionEvidenceFromEvents(events: WorkItemEvent[]): CriterionEvidence[] {
+  const event = newestEvent(events, 'validation.evidence');
+  const raw = event?.payload?.criteria;
+  if (!Array.isArray(raw)) return [];
+  const evidence: CriterionEvidence[] = [];
+  for (const entry of raw) {
+    const record = asRecord(entry);
+    if (typeof record.criterionId !== 'string' || record.criterionId.length === 0) continue;
+    if (record.status !== 'pass' && record.status !== 'fail') continue;
+    evidence.push({
+      criterionId: record.criterionId,
+      status: record.status,
+      ...(typeof record.detail === 'string' ? { detail: record.detail } : {}),
+    });
+  }
+  return evidence;
+}
+
+/**
+ * Test-change, dependency and acceptance-criteria status for a work item (OpenSpec
+ * `add-pr-evidence-gates`). Pure read of the append-only events; the verify stage uses it to
+ * stop a gate without trusting prose.
+ */
+export async function prEvidenceStatusActivity(args: {
+  workItemId: string;
+  acceptanceCriteria?: AcceptanceCriterion[];
+  dependencyPolicy?: DependencyPolicy;
+}): Promise<{
+  testChange: ReviewPacket['testChangeReview'];
+  dependencies: ReviewPacket['dependencies'];
+  acceptance: AcceptanceProjection;
+}> {
+  const events = await listWorkItemEvents(getSql(), args.workItemId, 1000);
+  return {
+    testChange: testChangeReviewFromEvents(events),
+    dependencies: dependenciesFromEvents(events, args.dependencyPolicy ?? DEFAULT_DEPENDENCY_POLICY),
+    acceptance: evaluateAcceptanceCriteria(
+      { acceptanceCriteria: args.acceptanceCriteria ?? [] },
+      criterionEvidenceFromEvents(events),
+    ),
+  };
+}
+
+/** Records registry evidence reported by the verify run (age, Scorecard, CVEs). */
+export async function recordDependencyReviewActivity(args: {
+  workItemId: string;
+  stage?: string;
+  actor?: string;
+  dependencies: DependencyEvidence[];
+}): Promise<void> {
+  if (args.dependencies.length === 0) return;
+  await appendWorkItemEvent(getSql(), {
+    workItemId: args.workItemId,
+    type: 'dependency.review',
+    stage: args.stage ?? 'verify',
+    actor: args.actor ?? 'qa',
+    payload: { dependencies: args.dependencies },
+  });
+}
+
+/**
+ * Builds and records the commit-bound evidence attestation (OpenSpec `add-pr-evidence-gates`).
+ * Returns null when no `pr.commit` exists (nothing to bind) or the item is gone. The hash is
+ * SHA-256 over the canonical payload; a later push makes the attestation stale by design.
+ */
+export async function recordEvidenceAttestation(args: {
+  workItemId: string;
+}): Promise<EvidenceAttestation | null> {
+  const sql = getSql();
+  const item = await getWorkItem(sql, args.workItemId);
+  if (!item) return null;
+  const events = await listWorkItemEvents(sql, args.workItemId, 1000);
+  const commitEvent = newestEvent(events, 'pr.commit');
+  const commit =
+    typeof commitEvent?.payload?.commit === 'string' ? commitEvent.payload.commit : null;
+  if (!commit) return null;
+
+  const parsed = item.input.validationContract
+    ? validationContractSchema.safeParse(item.input.validationContract)
+    : null;
+  const contract = parsed?.success ? parsed.data : null;
+  const evidence = validationEvidenceFromEvents(events);
+  const validation = contract
+    ? evaluateValidationContract(contract, evidence)
+    : { complete: true, missing: [] as string[] };
+  const acceptance = contract
+    ? evaluateAcceptanceCriteria(contract, criterionEvidenceFromEvents(events))
+    : { complete: true, missing: [] as string[], criteria: [] };
+  // An advisory contract (`enforce: false`) does not block the merge on missing evidence;
+  // the attestation records the honest projection but treats advisory gaps as accepted.
+  const enforced = contract?.enforce === true;
+  const validationComplete = enforced ? validation.complete : true;
+  const acceptanceComplete = enforced ? acceptance.complete : true;
+  const testChange = testChangeReviewFromEvents(events);
+  const dependencies = dependenciesFromEvents(
+    events,
+    resolveQualityConfig(item.input.quality).dependencies,
+  );
+
+  const waivers: EvidenceWaiver[] = [];
+  for (const [type, kind] of [
+    ['test.change_waived', 'test_change'],
+    ['dependency.waived', 'dependency'],
+  ] as const) {
+    const event = activeWaiver(events, type);
+    if (!event) continue;
+    const owner = typeof event.payload.owner === 'string' ? event.payload.owner : event.actor ?? 'unknown';
+    const reason = typeof event.payload.reason === 'string' ? event.payload.reason : '';
+    waivers.push({
+      kind,
+      owner,
+      reason,
+      ...(typeof event.payload.expiresAt === 'string' ? { expiresAt: event.payload.expiresAt } : {}),
+    });
+  }
+
+  const approvals: EvidenceApproval[] = events
+    .filter((event) => event.type === 'gate.decided' && event.payload.automatic !== true)
+    .map((event) => ({
+      actor: event.actor ?? 'human',
+      role: typeof event.payload.role === 'string' ? event.payload.role : 'reviewer',
+      human: true,
+      at: event.createdAt ?? '',
+      commit,
+    }));
+
+  const findings: EvidenceFinding[] = [];
+  const verdictEvent = newestEvent(events, 'review.verdict');
+  const rawFindings = verdictEvent?.payload?.findings;
+  if (Array.isArray(rawFindings)) {
+    for (const entry of rawFindings) {
+      const record = asRecord(entry);
+      const summary = typeof record.summary === 'string' ? record.summary : null;
+      if (!summary) continue;
+      const severity =
+        record.severity === 'blocker' || record.severity === 'warning' ? record.severity : 'info';
+      findings.push({
+        id: typeof record.id === 'string' && record.id.length > 0 ? record.id : summary,
+        severity,
+        disposition: record.disposition === 'fixed' || record.disposition === 'waived' || record.disposition === 'accepted'
+          ? record.disposition
+          : 'open',
+      });
+    }
+  }
+
+  const payload: EvidenceAttestationPayload = {
+    version: 'v1alpha1',
+    workItemId: args.workItemId,
+    factory: item.factory,
+    commit,
+    definitionCommit: item.definitionCommit,
+    createdAt: new Date().toISOString(),
+    riskTier: (typeof item.input.riskTier === 'string'
+      ? item.input.riskTier
+      : 'low') as RiskTier,
+    toolVersions: {
+      node: process.versions.node,
+      bun: process.versions.bun ?? 'unknown',
+    },
+    validation: { complete: validationComplete, missing: validation.missing },
+    acceptance: { complete: acceptanceComplete, missing: acceptance.missing },
+    testChange: testChange.status,
+    dependencies: dependencies.status,
+    waivers,
+    approvals,
+    findings,
+  };
+  const hash = createHash('sha256').update(attestationSubject(payload)).digest('hex');
+  const attestation: EvidenceAttestation = { ...payload, hash };
+  await appendWorkItemEvent(sql, {
+    workItemId: args.workItemId,
+    type: 'evidence.attestation',
+    stage: 'verify',
+    actor: 'qa',
+    payload: attestation as unknown as Record<string, unknown>,
+  });
+  return attestation;
+}
+
+/**
+ * Verifies the newest attestation against an expected commit. The merge queue calls this with
+ * the branch head; a missing/stale/invalid attestation or incomplete evidence refuses merge.
+ */
+export async function verifyEvidenceAttestation(args: {
+  workItemId: string;
+  commit: string;
+}): Promise<AttestationVerdict> {
+  const events = await listWorkItemEvents(getSql(), args.workItemId, 1000);
+  const attestation = attestationFromEvents(events);
+  if (!attestation) return { ok: false, reason: 'attestation_missing' };
+  const { hash, ...payload } = attestation;
+  const expected = createHash('sha256').update(attestationSubject(payload)).digest('hex');
+  return evaluateAttestation(attestation, args.commit, expected === hash);
 }
