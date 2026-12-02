@@ -1,0 +1,31 @@
+classifier:
+  cheap:
+    harness:
+      model: env:FACTORY_SMALL_MODEL
+      type: opencode
+  deep:
+    harness:
+      model: env:FACTORY_REVIEW_MODEL
+      type: opencode
+  enabled: true
+  standard:
+    harness:
+      model: env:FACTORY_MODEL
+      type: opencode
+default:
+  harness:
+    model: env:FACTORY_MODEL
+    type: opencode
+stages:
+  implement:
+    harness:
+      model: env:FACTORY_MODEL
+      type: opencode
+  review:
+    harness:
+      model: env:FACTORY_REVIEW_MODEL
+      type: opencode
+  spec:
+    harness:
+      model: env:FACTORY_MODEL
+      type: opencode

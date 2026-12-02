@@ -2140,3 +2140,32 @@ URLs, implementation sketch and acceptance criteria). The recommended first slic
 (ONT-1..ONT-4); the video names no formalism and no maintenance story, so the repo adopts the discipline (typed
 entities, relations, actions, metrics; YAML/JSON + Zod) rather than a W3C triple store or a Palantir-style
 operational ontology.
+
+### Board A/B verification — URL shortener (2026-12-02)
+
+Built the same serper-grounded URL-shortener microservice twice through the same `url-shortener`
+factory (triage/spec human, everything else agent, `auto_on_green`), once driven by a real local
+`@vercel/board@0.57.0` and once through the console API. Full note:
+`research/board-ab-comparison.md`; harness: `scripts/board-ab-cycle.ts`; raw JSON and both PR diffs
+in `/private/var/folders/…/T/opencode/board-ab/`.
+
+- **Board path proven end-to-end:** a `factory-ready` root message → signed watcher → exactly one
+  work item (`wi_01M8V3WXRSKXT36CCXSFD1J3X1`); duplicate delivery `duplicate_delivery`, unsigned
+  `401 invalid_signature`; `triage` and `spec` approved by bound-token board replies (actor
+  `board:factory:local:board`); 58-message thread with intake, gates, PR, review packets, verify
+  failures and escalation.
+- **Board run:** escalated at review after 4 `request_changes` (2 slop loops at 527/526, then
+  500/500 pass; 2 verify loops). QA passed 7/7 tests, `tsc --noEmit` and a live curl smoke test,
+  but the verify gate still demanded repo-level `bun` checks and a pre-patch regression proof for a
+  new test file. PR #1: 6 files, +500.
+- **Console run:** escalated at implement after 4 slop `request_changes` (505/500 at the last
+  review; final patch +506). Never reached verify. PR #2: 7 files, +506 (adds `.gitignore`).
+- **Comparison:** code quality is comparable (same 7-test coverage, both review-approved every
+  time); the board run is better-verified only because it reached verify — model variance, not the
+  board. Board human-gate replies took 7 s / 8 s vs 2 s / 4 s for the API; actors are
+  `board:<user>` vs `ab-console`.
+- **Findings to fix:** agent gates post misleading "Gate is waiting" reply prompts (project only
+  human gates); gate tokens are plain text in the thread (scope the channel); greenfield projects
+  are blocked by a regression pre-patch proof for *added* test files (`planRegressionProof` +
+  `forgeOpenPullRequest` hardcodes `status: 'modified'`); the agent fits the slop cap exactly
+  without explaining trims; the thread is verbose.

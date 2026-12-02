@@ -1,0 +1,93 @@
+agentDefaults:
+  harness:
+    model: env:FACTORY_MODEL
+    type: opencode
+  runner: local-docker
+agentVerdict: required
+alias: URL Shortener
+budget:
+  maxCostUsdPerFactory: 100
+  maxCostUsdPerRun: 5
+description: "Builds a small, tested URL shortener microservice in a repository: a Node/TypeScript HTTP API with create, redirect and list routes, unit tests, and a short README."
+experiments:
+  apiKeySecret: FLIPT_API_TOKEN
+  environment: production
+  flagPrefix: url_shortener_
+  project: factory
+  provider: flipt
+  requireCleanup: true
+gates:
+  deploy: agent
+  implement: agent
+  plan: agent
+  pr_review: agent
+  review: agent
+  spec: human
+governance:
+  audit:
+    export: jsonl
+  autonomyLevel: full
+  requireHumanActions:
+    - git.push
+  risk:
+    defaultTier: low
+    highRiskPaths:
+      - auth/**
+      - billing/**
+      - migrations/**
+      - public-api/**
+      - security/**
+    tiers:
+      high:
+        merge: human
+        planApproval: human
+        review: human
+      low:
+        merge: auto_on_green
+        planApproval: auto
+        review: agent
+      medium:
+        merge: auto_on_green
+        planApproval: human
+        review: agent
+id: fac_01M8V91TWDVKGQ8399ZM7EFV1V
+mcp:
+  discovery:
+    enabled: true
+    maxServers: 3
+  servers: []
+mergePolicy: auto_on_green
+name: url-shortener
+quality:
+  proof:
+    kinds:
+      - screenshot
+      - video
+      - html
+      - curl
+      - report
+    requireForUi: false
+  slopBudget:
+    high:
+      maxChangedFiles: 20
+      maxComplexityDelta: 20
+      maxDiffLines: 800
+      maxDuplicationDeltaPercent: 2
+      maxNewDependencies: 2
+    low:
+      maxChangedFiles: 10
+      maxComplexityDelta: 5
+      maxDiffLines: 250
+      maxDuplicationDeltaPercent: 0.5
+      maxNewDependencies: 8
+    medium:
+      maxChangedFiles: 15
+      maxComplexityDelta: 10
+      maxDiffLines: 500
+      maxDuplicationDeltaPercent: 1
+      maxNewDependencies: 10
+repositories:
+  - name: url-shortener
+    owner: acme
+schemaVersion: v1alpha1
+secrets: []
