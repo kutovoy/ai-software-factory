@@ -1,0 +1,548 @@
+diff --git a/site/.gitignore b/site/.gitignore
+new file mode 100644
+index 0000000..c2658d7
+--- /dev/null
++++ b/site/.gitignore
+@@ -0,0 +1 @@
++node_modules/
+diff --git a/site/README.md b/site/README.md
+new file mode 100644
+index 0000000..288d9ab
+--- /dev/null
++++ b/site/README.md
+@@ -0,0 +1,88 @@
++# URL Shortener
++
++A small, dependency-free URL shortener microservice built with TypeScript and
++`node:http`. Links live in memory; short codes are a stable base62 hash of the
++original URL, so submitting the same URL twice returns the same code.
++
++## Requirements
++
++- Node.js 22.18+ (native TypeScript type stripping), or Node 22.6+ where the
++  scripts pass `--experimental-strip-types` explicitly.
++- No runtime dependencies.
++
++## Run
++
++```bash
++cd site
++npm run dev
++```
++
++The server listens on `http://localhost:3000` by default. Set `PORT` to change it:
++
++```bash
++PORT=8080 npm run dev
++```
++
++## Test
++
++```bash
++cd site
++npm test
++```
++
++The suite uses the Node.js test runner against `test/server.test.ts` and covers
++create, idempotency, invalid input, redirect, unknown code and list.
++
++## Build / typecheck
++
++```bash
++cd site
++npm run build
++```
++
++`build` runs `tsc --noEmit`. TypeScript and `@types/node` are dev dependencies;
++install them with `npm install` before running the build. The service and its
++tests run without installing anything.
++
++## API
++
++### Create a short link
++
++```bash
++curl -s -X POST http://localhost:3000/api/shorturl \
++  -H 'content-type: application/json' \
++  -d '{"url":"https://example.com/some/long/path"}'
++```
++
++```json
++{ "original_url": "https://example.com/some/long/path", "short_url": "3kf9Q2m" }
++```
++
++Returns `201`. Invalid JSON, a missing URL, or a URL that is not absolute
++`http:`/`https:` returns `400 {"error":"invalid url"}`.
++
++### Redirect
++
++```bash
++curl -i http://localhost:3000/api/shorturl/3kf9Q2m
++```
++
++Returns `302` with `Location` set to the original URL. An unknown code returns
++`404 {"error":"not found"}`.
++
++### List links
++
++```bash
++curl -s http://localhost:3000/api/shorturl
++```
++
++```json
++{
++  "links": [
++    { "original_url": "https://example.com/some/long/path", "short_url": "3kf9Q2m" }
++  ]
++}
++```
++
++Links are returned in creation order. The store is in memory and resets when the
++process restarts.
+diff --git a/site/package.json b/site/package.json
+new file mode 100644
+index 0000000..45fa1e8
+--- /dev/null
++++ b/site/package.json
+@@ -0,0 +1,16 @@
++{
++  "name": "url-shortener",
++  "version": "0.0.0",
++  "private": true,
++  "type": "module",
++  "description": "A dependency-free URL shortener microservice built on node:http.",
++  "scripts": {
++    "dev": "node --watch --experimental-strip-types src/index.ts",
++    "test": "node --experimental-strip-types --test test/server.test.ts",
++    "build": "tsc --noEmit"
++  },
++  "devDependencies": {
++    "@types/node": "^22.0.0",
++    "typescript": "^5.7.2"
++  }
++}
+diff --git a/site/src/index.ts b/site/src/index.ts
+new file mode 100644
+index 0000000..556e798
+--- /dev/null
++++ b/site/src/index.ts
+@@ -0,0 +1,16 @@
++import { createServer } from "./server.ts";
++
++const port = Number(process.env.PORT ?? 3000);
++const server = createServer();
++
++server.listen(port, () => {
++  console.log(`url-shortener listening on http://localhost:${port}`);
++});
++
++const shutdown = (signal: string): void => {
++  console.log(`received ${signal}, shutting down`);
++  server.close(() => process.exit(0));
++};
++
++process.on("SIGINT", () => shutdown("SIGINT"));
++process.on("SIGTERM", () => shutdown("SIGTERM"));
+diff --git a/site/src/server.ts b/site/src/server.ts
+new file mode 100644
+index 0000000..f85867a
+--- /dev/null
++++ b/site/src/server.ts
+@@ -0,0 +1,195 @@
++import {
++  createServer as createHttpServer,
++  type IncomingMessage,
++  type Server,
++  type ServerResponse,
++} from "node:http";
++
++export interface ShortLink {
++  original_url: string;
++  short_url: string;
++}
++
++const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
++const FNV_OFFSET_BASIS = 0xcbf29ce484222325n;
++const FNV_PRIME = 0x100000001b3n;
++const UINT64_MASK = 0xffffffffffffffffn;
++const MAX_BODY_BYTES = 16 * 1024;
++
++/**
++ * Stable FNV-1a 64-bit hash. The same input always produces the same digest,
++ * so a URL maps to the same short code across process restarts.
++ */
++function fnv1a64(input: string): bigint {
++  let hash = FNV_OFFSET_BASIS;
++  for (const byte of new TextEncoder().encode(input)) {
++    hash ^= BigInt(byte);
++    hash = (hash * FNV_PRIME) & UINT64_MASK;
++  }
++  return hash;
++}
++
++function toBase62(value: bigint): string {
++  if (value === 0n) return BASE62[0];
++
++  let remaining = value;
++  let encoded = "";
++  while (remaining > 0n) {
++    encoded = BASE62[Number(remaining % 62n)] + encoded;
++    remaining /= 62n;
++  }
++  return encoded;
++}
++
++function isHttpUrl(value: unknown): value is string {
++  if (typeof value !== "string" || value.length === 0 || value.trim() !== value) {
++    return false;
++  }
++
++  let parsed: URL;
++  try {
++    parsed = new URL(value);
++  } catch {
++    return false;
++  }
++
++  return (
++    (parsed.protocol === "http:" || parsed.protocol === "https:") &&
++    parsed.hostname.length > 0
++  );
++}
++
++function sendJson(res: ServerResponse, status: number, payload: unknown): void {
++  const body = JSON.stringify(payload);
++  res.writeHead(status, {
++    "content-type": "application/json; charset=utf-8",
++    "content-length": Buffer.byteLength(body),
++  });
++  res.end(body);
++}
++
++function readBody(req: IncomingMessage): Promise<string> {
++  return new Promise((resolve, reject) => {
++    const chunks: Buffer[] = [];
++    let size = 0;
++    let settled = false;
++
++    const fail = (error: Error): void => {
++      if (settled) return;
++      settled = true;
++      reject(error);
++    };
++
++    req.on("data", (chunk: Buffer) => {
++      size += chunk.length;
++      if (size > MAX_BODY_BYTES) {
++        fail(new Error("body too large"));
++        req.destroy();
++        return;
++      }
++      chunks.push(chunk);
++    });
++
++    req.on("end", () => {
++      if (settled) return;
++      settled = true;
++      resolve(Buffer.concat(chunks).toString("utf8"));
++    });
++
++    req.on("error", (error) => fail(error));
++  });
++}
++
++/**
++ * Create an HTTP server with its own in-memory URL store. Each server keeps an
++ * independent set of links, which makes the factory safe to use in tests.
++ */
++export function createServer(): Server {
++  const urlByCode = new Map<string, string>();
++  const codeByUrl = new Map<string, string>();
++  const links: ShortLink[] = [];
++
++  const codeFor = (url: string): string => {
++    let attempt = 0;
++    for (;;) {
++      const seed = attempt === 0 ? url : `${url}\u0000${attempt}`;
++      const candidate = toBase62(fnv1a64(seed));
++      const owner = urlByCode.get(candidate);
++      if (owner === undefined || owner === url) return candidate;
++      attempt += 1;
++    }
++  };
++
++  const store = (url: string): ShortLink => {
++    const existing = codeByUrl.get(url);
++    if (existing !== undefined) {
++      return { original_url: url, short_url: existing };
++    }
++
++    const code = codeFor(url);
++    urlByCode.set(code, url);
++    codeByUrl.set(url, code);
++    const link = { original_url: url, short_url: code };
++    links.push(link);
++    return link;
++  };
++
++  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
++    const path = new URL(req.url ?? "/", "http://localhost").pathname;
++
++    if (req.method === "POST" && path === "/api/shorturl") {
++      let body: unknown;
++      try {
++        const raw = await readBody(req);
++        body = raw.trim() === "" ? undefined : JSON.parse(raw);
++      } catch {
++        sendJson(res, 400, { error: "invalid url" });
++        return;
++      }
++
++      const url =
++        body !== null && typeof body === "object" && !Array.isArray(body)
++          ? (body as Record<string, unknown>).url
++          : undefined;
++
++      if (!isHttpUrl(url)) {
++        sendJson(res, 400, { error: "invalid url" });
++        return;
++      }
++
++      sendJson(res, 201, store(url));
++      return;
++    }
++
++    if (req.method === "GET" && path === "/api/shorturl") {
++      sendJson(res, 200, { links });
++      return;
++    }
++
++    const match = /^\/api\/shorturl\/([^/]+)$/.exec(path);
++    if (req.method === "GET" && match !== null) {
++      const code = match[1];
++      const originalUrl = urlByCode.get(code);
++      if (originalUrl === undefined) {
++        sendJson(res, 404, { error: "not found" });
++        return;
++      }
++
++      res.writeHead(302, { location: originalUrl });
++      res.end();
++      return;
++    }
++
++    sendJson(res, 404, { error: "not found" });
++  };
++
++  return createHttpServer((req, res) => {
++    handle(req, res).catch(() => {
++      if (!res.headersSent) {
++        sendJson(res, 500, { error: "internal error" });
++      } else {
++        res.destroy();
++      }
++    });
++  });
++}
+diff --git a/site/test/server.test.ts b/site/test/server.test.ts
+new file mode 100644
+index 0000000..f9f01e1
+--- /dev/null
++++ b/site/test/server.test.ts
+@@ -0,0 +1,175 @@
++import assert from "node:assert/strict";
++import type { AddressInfo } from "node:net";
++import { after, before, test } from "node:test";
++import { createServer } from "../src/server.ts";
++
++let server: ReturnType<typeof createServer>;
++let baseUrl: string;
++
++before(async () => {
++  server = createServer();
++  await new Promise<void>((resolve, reject) => {
++    server.once("error", reject);
++    server.listen(0, "127.0.0.1", resolve);
++  });
++  const address = server.address() as AddressInfo;
++  baseUrl = `http://127.0.0.1:${address.port}`;
++});
++
++after(async () => {
++  await new Promise<void>((resolve, reject) => {
++    server.close((error) => (error ? reject(error) : resolve()));
++  });
++});
++
++async function createLink(url: string): Promise<Response> {
++  return fetch(`${baseUrl}/api/shorturl`, {
++    method: "POST",
++    headers: { "content-type": "application/json" },
++    body: JSON.stringify({ url }),
++  });
++}
++
++test("POST /api/shorturl creates a short link", async () => {
++  const original = "https://example.com/create-test?ref=create";
++  const response = await createLink(original);
++
++  assert.equal(response.status, 201);
++  assert.match(response.headers.get("content-type") ?? "", /application\/json/);
++
++  const body = (await response.json()) as {
++    original_url: string;
++    short_url: string;
++  };
++  assert.equal(body.original_url, original);
++  assert.equal(typeof body.short_url, "string");
++  assert.match(body.short_url, /^[0-9A-Za-z]+$/);
++});
++
++test("POST /api/shorturl is idempotent for the same URL", async () => {
++  const original = "https://example.com/idempotent?ref=idempotent";
++
++  const first = (await (await createLink(original)).json()) as {
++    original_url: string;
++    short_url: string;
++  };
++  const secondResponse = await createLink(original);
++  const second = (await secondResponse.json()) as {
++    original_url: string;
++    short_url: string;
++  };
++
++  assert.equal(secondResponse.status, 201);
++  assert.equal(first.short_url, second.short_url);
++  assert.equal(first.original_url, second.original_url);
++
++  const list = (await (await fetch(`${baseUrl}/api/shorturl`)).json()) as {
++    links: Array<{ original_url: string; short_url: string }>;
++  };
++  const matching = list.links.filter((link) => link.original_url === original);
++  assert.equal(matching.length, 1);
++  assert.equal(matching[0].short_url, first.short_url);
++});
++
++test("POST /api/shorturl rejects invalid URLs and invalid JSON", async () => {
++  const invalidBodies = [
++    JSON.stringify({ url: "not a url" }),
++    JSON.stringify({ url: "ftp://example.com/file.txt" }),
++    JSON.stringify({ url: "/relative/path" }),
++    JSON.stringify({ url: 42 }),
++    JSON.stringify({}),
++    "{not json",
++  ];
++
++  for (const body of invalidBodies) {
++    const response = await fetch(`${baseUrl}/api/shorturl`, {
++      method: "POST",
++      headers: { "content-type": "application/json" },
++      body,
++    });
++
++    assert.equal(response.status, 400, `expected 400 for body ${body}`);
++    assert.deepEqual(await response.json(), { error: "invalid url" });
++  }
++});
++
++test("short codes are deterministic across server instances", async () => {
++  const original = "https://example.com/deterministic?ref=stable";
++  const first = (await (await createLink(original)).json()) as {
++    short_url: string;
++  };
++
++  const other = createServer();
++  await new Promise<void>((resolve, reject) => {
++    other.once("error", reject);
++    other.listen(0, "127.0.0.1", resolve);
++  });
++  const address = other.address() as AddressInfo;
++  const otherBase = `http://127.0.0.1:${address.port}`;
++
++  try {
++    const response = await fetch(`${otherBase}/api/shorturl`, {
++      method: "POST",
++      headers: { "content-type": "application/json" },
++      body: JSON.stringify({ url: original }),
++    });
++    const second = (await response.json()) as { short_url: string };
++    assert.equal(second.short_url, first.short_url);
++  } finally {
++    await new Promise<void>((resolve, reject) => {
++      other.close((error) => (error ? reject(error) : resolve()));
++    });
++  }
++});
++
++test("GET /api/shorturl/:code redirects to the original URL", async () => {
++  const original = "https://example.com/redirect?ref=redirect";
++  const created = (await (await createLink(original)).json()) as {
++    short_url: string;
++  };
++
++  const response = await fetch(`${baseUrl}/api/shorturl/${created.short_url}`, {
++    redirect: "manual",
++  });
++
++  assert.equal(response.status, 302);
++  assert.equal(response.headers.get("location"), original);
++});
++
++test("GET /api/shorturl/:code returns 404 for an unknown code", async () => {
++  const response = await fetch(`${baseUrl}/api/shorturl/unknownCode404`);
++
++  assert.equal(response.status, 404);
++  assert.deepEqual(await response.json(), { error: "not found" });
++});
++
++test("GET /api/shorturl lists every stored link", async () => {
++  const originals = [
++    "https://example.com/list-one?ref=list",
++    "http://example.com/list-two?ref=list",
++  ];
++
++  const created = [];
++  for (const original of originals) {
++    const response = await createLink(original);
++    assert.equal(response.status, 201);
++    created.push((await response.json()) as {
++      original_url: string;
++      short_url: string;
++    });
++  }
++
++  const response = await fetch(`${baseUrl}/api/shorturl`);
++  assert.equal(response.status, 200);
++
++  const body = (await response.json()) as {
++    links: Array<{ original_url: string; short_url: string }>;
++  };
++  assert.ok(Array.isArray(body.links));
++
++  for (const link of created) {
++    const match = body.links.find((entry) => entry.original_url === link.original_url);
++    assert.ok(match, `missing ${link.original_url} in list`);
++    assert.equal(match.short_url, link.short_url);
++  }
++});
+diff --git a/site/tsconfig.json b/site/tsconfig.json
+new file mode 100644
+index 0000000..e048d4f
+--- /dev/null
++++ b/site/tsconfig.json
+@@ -0,0 +1,15 @@
++{
++  "compilerOptions": {
++    "target": "ES2022",
++    "lib": ["ES2022"],
++    "module": "NodeNext",
++    "moduleResolution": "NodeNext",
++    "strict": true,
++    "noEmit": true,
++    "allowImportingTsExtensions": true,
++    "skipLibCheck": true,
++    "forceConsistentCasingInFileNames": true,
++    "types": ["node"]
++  },
++  "include": ["src", "test"]
++}

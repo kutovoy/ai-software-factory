@@ -183,3 +183,31 @@ export async function applyPatch(
     await rm(root, { recursive: true, force: true });
   }
 }
+
+export type ChangedFileStatus = 'added' | 'modified' | 'deleted';
+
+export interface ClassifiedFileChange {
+  path: string;
+  status: ChangedFileStatus;
+}
+
+/**
+ * Classifies applied file changes against the branch base snapshot: a path absent from the
+ * base is `added`, a path present in the base and changed is `modified`, and a path removed by
+ * the patch (`content: null`) is `deleted`. The statuses feed downstream gates such as the
+ * pre-patch regression plan, which must distinguish a new test from a changed test.
+ */
+export function classifyChangedFiles(
+  base: Record<string, string>,
+  changes: FileChange[],
+): ClassifiedFileChange[] {
+  return changes.map((change) => ({
+    path: change.path,
+    status:
+      change.content === null
+        ? 'deleted'
+        : base[change.path] === undefined
+          ? 'added'
+          : 'modified',
+  }));
+}

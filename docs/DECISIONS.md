@@ -1359,3 +1359,49 @@ it is not the default browser path. The Flipt menu entry starts Flipt's OIDC flo
 **Consequences:** a normal console sign-in creates the Keycloak session that Forgejo and Flipt reuse. Break-glass
 is one explicit link away and remains usable when Keycloak is unavailable. E2E password-form tests opt in with
 `?local=1`; the API login path is unchanged.
+
+## ADR-065 — Vercel Board is a conversation and intake surface, not a second source of truth
+
+**Status:** accepted (2026-12-02, OpenSpec `add-vercel-board-integration`).
+**Context:** the factory needs a human/agent collaboration layer and a place where a non-console user can see
+the loop and decide a gate. `@vercel/board` supplies channels, threads, verified actors, tasks/leases and an
+event feed, but the board never calls a URL handed to it at runtime and its OIDC token is audience-bound to the
+board mount URL. A second definition store or a second identity system would fragment the factory.
+**Decision:** (1) the board is a conversation and intake surface; definitions, runs, gates and evidence stay in
+the factory. (2) A small watcher deployed beside the board forwards matching events to
+`POST /api/v1/factories/{id}/integrations/board/events`, signed with a factory HMAC key. The ingress is
+server-to-server and bypasses the console session; the HMAC is the authentication. (3) A root message or task
+creates a normal work item (`source: board`), deduped by event + message/task id + cursor in
+`webhook_deliveries`; a reply decides a gate only when it carries an HMAC token bound to
+`(workItemId, stage, attempt)`. The decision goes through the existing `submitGateDecisionForApi`, so validation,
+evidence and autonomy checks still apply. (4) The worker owns the outbound direction: it projects deterministic
+`work_item_events` into the thread, with an idempotency key per event; a terminal status closes the thread and
+completes the board task. (5) Credentials are secret *names* only (an OIDC token scoped to the board URL and a
+watcher HMAC key); the board token never enters a projection, event or log. (6) A board outage degrades to the
+console; the projector retries and the loop never blocks on the board.
+**Consequences:** one thread per work item carries the loop, and a board task lease prevents double dispatch.
+The board cannot silently become the definition store or a gate bypass: the token and the existing gate path are
+the brakes. A self-hosted board still needs a long-lived watcher process (Vercel deployments are woken by the
+board); the watcher snippet and ingress contract are `docs/BOARD-WATCHER.md`. Projection is at-least-once, so a
+crash can duplicate one reply; the marker and idempotency key make it visible rather than silent.
+
+## ADR-066 — Adopt the ontology discipline, not a triple store or a Palantir-style operational ontology
+
+**Status:** accepted (2026-12-02, research review; first change `add-factory-ontology`).
+**Context:** a reviewed talk argues that the missing layer in agentic AI is a shared model of what exists, what
+it means, how it connects and what can happen (including permissions). The talk names no formalism (no OWL/RDF/
+SHACL/SPARQL), gives no maintenance story and no benchmark evidence; a Palantir-style ontology bundles schema,
+actions, permissions and governance, which is four decisions at our scale.
+**Decision:** (1) adopt a small, git-versioned, CI-validated ontology of the factory's own entities, relations,
+actions and metrics, expressed in YAML/JSON and validated with Zod, with Postgres JSONB as the projection — not a
+W3C triple store. (2) Start with `add-factory-ontology`: `ontology.yaml` beside `factory.yaml`, a canonical
+vocabulary with adapter aliases, a metric semantics registry and a typed action registry with per-agent
+permission scopes. (3) Every metric and action has one definition and one authoritative store; scorers, gates,
+benchmarks and the runner reference them by id. (4) GraphRAG over specs/ADRs/history stays a read-only
+experiment until it is measured against a baseline. (5) A factory without an ontology validates unchanged.
+**Consequences:** scorer/benchmark comparisons become honest and undeclared agent actions are refused, which is
+the cheapest step toward trustworthy autonomy. The maintenance burden is explicit (versioned schema, CI
+validation, authority per entity) rather than hidden in a vendor product. The repo does not get a second
+database or a new identity system; the ontology is a definition resource like agents and automations. Expanding
+to code graphs, traceability and a failure taxonomy is sequenced in `docs/ONTOLOGY-IDEAS.md`, not bundled into
+the first change.

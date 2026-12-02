@@ -4,31 +4,39 @@ Last updated: 2026-12-02
 
 ## Next important task
 
-**Vercel Board integration** ([`vercel/board`](https://github.com/vercel/board)) — mark the board as the
-human/agent collaboration and intake surface for the factory. Planned as one OpenSpec change,
-`add-vercel-board-integration`: a Board watcher creates work items from configured channels (deduped by message
-id), stage/gate/PR/merge/experiment updates post into the same thread, verified human replies decide gates, and
-Board tasks map to leases so two agents never claim the same work. Identity and secrets stay outside the
-factory: hosted Board uses Vercel identity (mapped to an existing factory actor or kept external), a local board
-uses Keycloak/OIDC, and credentials live in Vercel Connect or a secret reference. The factory remains the source
-of truth for definitions and evidence; a Board outage degrades to the console. Full scope, guardrails and exit
-criteria are in `docs/ROADMAP.md` §Next important task. Not implemented yet.
+**Ontology foundation** (`add-factory-ontology`) — a small, git-versioned, CI-validated ontology of the
+factory's own entities, relations, actions and metrics. One change delivers ONT-1..ONT-4 from
+`docs/ONTOLOGY-IDEAS.md`: `ontology.yaml` beside `factory.yaml`, a canonical vocabulary with adapter aliases,
+a metric semantics registry and a typed action registry with per-agent permission scopes. The factory stays on
+YAML/JSON + Zod + Postgres JSONB; this is not a W3C triple store. Exit: a factory without the ontology validates
+unchanged; a dangling relation, undeclared metric or undeclared action fails `factory validate`; an adapter
+fixture produces the same canonical events; a run cannot perform an undeclared action; the ontology round-trips
+through export. The grounded breakdown, priorities and "what not to do" are in `docs/ONTOLOGY-IDEAS.md`; the
+reviewed source video is in `research/ontology-video-notes.md`.
+
+**Vercel Board integration is implemented** (2026-12-02, merged to `main`): migration 026,
+`packages/core/src/integrations/board*.ts`, `apps/api/src/board.ts`, console settings + threads table,
+`docs/BOARD-WATCHER.md`, unit tests and Playwright `board.spec.ts`. A signed watcher event creates a work item
+(deduped by event + message/task id + cursor), the worker projects stage/gate/PR/evidence events into the thread,
+a verified reply carrying the gate token decides a pending gate, and a board task maps to an advisory lease.
 
 ## Recommended next sequence (2026-12-02)
 
-`main` now contains the Keycloak/Flipt SSO, PR evidence gates and verification hardening. Work proceeds in this
-order:
+`main` now contains the Keycloak/Flipt SSO, PR evidence gates, verification hardening and the Vercel Board
+integration. Work proceeds in this order:
 
-1. **Vercel Board integration** — the next important task above.
-2. **PR verification backlog** — cross-repo/cross-PR impact, review convergence, ephemeral E2E, mutation testing,
+1. **Ontology foundation** — the next important task above (ONT-1..ONT-4).
+2. **Ontology traceability + failure taxonomy** — ONT-7 and ONT-8, which feed the review packet and the
+   compounding loop.
+3. **PR verification backlog** — cross-repo/cross-PR impact, review convergence, ephemeral E2E, mutation testing,
    post-deploy observation, scheduled maintenance, `REVIEW.md`, blast-radius scoring and secret scanning.
-3. **Platform follow-ups** — runner metric retention/rollups, launchd/Windows service wrappers and the forge proxy
+4. **Platform follow-ups** — runner metric retention/rollups, launchd/Windows service wrappers and the forge proxy
    websocket E2E.
-4. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and Keycloak group→org mappings.
-5. **Live forge/runner gaps** — live GitHub PAT path, Windows native verification, mTLS and macOS Tart.
+5. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and Keycloak group→org mappings.
+6. **Live forge/runner gaps** — live GitHub PAT path, Windows native verification, mTLS and macOS Tart.
 
-The detailed scopes are in `docs/ROADMAP.md` §Next important task, §Recommended next sequence and §PR verification
-backlog.
+The detailed scopes are in `docs/ROADMAP.md` §Recommended next sequence, §Ontology workstream and §PR verification
+backlog; the ontology backlog is `docs/ONTOLOGY-IDEAS.md`.
 
 ## Phase
 
@@ -2094,3 +2102,93 @@ create a Keycloak session and that Flipt uses the Keycloak session. Compose adds
 (`http://flipt:8080`) for the server-side authorize lookup; `FLIPT_PUBLIC_URL` remains the browser origin.
 Verified live: the route returns a 307 to Keycloak with the forwarded `flipt_client_state` cookie, and a browser
 with a Keycloak session lands on the Flipt dashboard; the definition, auth, nav and help Playwright specs pass.
+
+### Vercel Board integration (2026-12-02)
+
+The board is the human/agent collaboration surface and an intake source; the factory remains the source of truth
+for definitions and evidence. Merged to `main`:
+
+- **Migration 026** extends `integrations.provider` with `board`, `work_items.source` with `board`, and adds
+  `board_threads` (one thread per work item, a projection cursor, an advisory lease and a task id).
+- **Core** (`packages/core/src/integrations/board*.ts`): connection config, board event normalization
+  (`{cursor, type, payload, message, actor}`; labels are a string map), work-creation filter, gate-command parsing
+  with an HMAC token bound to `(workItemId, stage, attempt)`, deterministic event projections, lease rules, an
+  HTTP client over the board's documented routes (posts/replies/threads/tasks/claims) and a worker projector.
+- **API** (`apps/api/src/board.ts`): `GET/POST …/integrations/board`, a signed watcher ingress
+  `POST …/integrations/board/events` (root message/task → work item, deduped; reply with gate token → gate
+  decision through the existing `submitGateDecisionForApi`), `GET …/board/threads`,
+  `POST …/work-items/{id}/board/thread`, claim/release and a manual `POST …/board/project`. The ingress is
+  registered on the root app so `AUTH_REQUIRED=1` does not lock the watcher out; the HMAC is the authentication.
+- **Worker**: `startBoardProjection` replies in each thread with the deterministic projection (idempotency key
+  `factory-<workItemId>-<eventId>`), closes a thread on `done`/`cancelled` and completes the board task.
+- **Console**: Settings → Vercel Board (board URL, channel, secret refs, labels, source, create-work /
+  project-updates / gate-replies / task-leases toggles, lease TTL, rate limit) and a threads table. Help updated.
+- **Tests**: `packages/core/test/board.test.ts` (38 unit tests across both files), `apps/api/test/board.test.ts`,
+  OpenAPI contract updated (120 paths), Playwright `apps/web/e2e/board.spec.ts` (settings + signed ingest +
+  duplicate + unsigned rejection). `bun run ci` passed: 1364 tests across 134 files; the full Playwright suite
+  passed 71/71 (the help API explorer assertions were adapted to Swagger UI 5.34's virtualized operation list).
+- **Docs**: `docs/BOARD-WATCHER.md` (watcher snippet, gate reply format, tasks/leases, failure behavior, security,
+  local testing).
+
+### Ontology research review (2026-12-02)
+
+Reviewed ["Is Ontology the AI Breakthrough That Actually Threatens Jobs"](https://www.youtube.com/watch?v=upVkmKSH2Ds)
+(TechWithCorey, 2026-09-20, 11:54): full transcript, 12-section timestamped outline, 40-row slide table, 20
+verbatim quotes and a hype-vs-implementable assessment are in `research/ontology-video-notes.md`. The grounded
+todo/breakdown is `docs/ONTOLOGY-IDEAS.md` (12 ideas, P0/P1/P2, each with slop/self-improvement impact, evidence
+URLs, implementation sketch and acceptance criteria). The recommended first slice is `add-factory-ontology`
+(ONT-1..ONT-4); the video names no formalism and no maintenance story, so the repo adopts the discipline (typed
+entities, relations, actions, metrics; YAML/JSON + Zod) rather than a W3C triple store or a Palantir-style
+operational ontology.
+
+### Board A/B verification — URL shortener (2026-12-02)
+
+Built the same serper-grounded URL-shortener microservice twice through the same `url-shortener`
+factory (triage/spec human, everything else agent, `auto_on_green`), once driven by a real local
+`@vercel/board@0.57.0` and once through the console API. Full note:
+`research/board-ab-comparison.md`; harness: `scripts/board-ab-cycle.ts`; raw JSON and both PR diffs
+in `/private/var/folders/…/T/opencode/board-ab/`.
+
+- **Board path proven end-to-end:** a `factory-ready` root message → signed watcher → exactly one
+  work item (`wi_01M8V3WXRSKXT36CCXSFD1J3X1`); duplicate delivery `duplicate_delivery`, unsigned
+  `401 invalid_signature`; `triage` and `spec` approved by bound-token board replies (actor
+  `board:factory:local:board`); 58-message thread with intake, gates, PR, review packets, verify
+  failures and escalation.
+- **Board run:** escalated at review after 4 `request_changes` (2 slop loops at 527/526, then
+  500/500 pass; 2 verify loops). QA passed 7/7 tests, `tsc --noEmit` and a live curl smoke test,
+  but the verify gate still demanded repo-level `bun` checks and a pre-patch regression proof for a
+  new test file. PR #1: 6 files, +500.
+- **Console run:** escalated at implement after 4 slop `request_changes` (505/500 at the last
+  review; final patch +506). Never reached verify. PR #2: 7 files, +506 (adds `.gitignore`).
+- **Comparison:** code quality is comparable (same 7-test coverage, both review-approved every
+  time); the board run is better-verified only because it reached verify — model variance, not the
+  board. Board human-gate replies took 7 s / 8 s vs 2 s / 4 s for the API; actors are
+  `board:<user>` vs `ab-console`.
+- **Findings to fix:** agent gates post misleading "Gate is waiting" reply prompts (project only
+  human gates); gate tokens are plain text in the thread (scope the channel); greenfield projects
+  are blocked by a regression pre-patch proof for *added* test files (`planRegressionProof` +
+  `forgeOpenPullRequest` hardcodes `status: 'modified'`); the agent fits the slop cap exactly
+  without explaining trims; the thread is verbose.
+
+### Greenfield verify and board gate projection fixes (2026-12-02)
+
+Implemented `fix-greenfield-verify-and-board-gate-noise`, the two false-stop/noise findings from the
+URL-shortener A/B run:
+
+- **Regression proof for greenfield patches.** `planRegressionProof` now requires a pre-patch proof only
+  for `modified` test files; `added` tests are recorded in `addedTestFiles` for visibility but do not make
+  the proof required, and `deleted` tests stay excluded. `classifyChangedFiles` in
+  `packages/orchestration/src/activities/patch.ts` derives `added`/`modified`/`deleted` from the branch base
+  snapshot, and `forgeOpenPullRequest` uses it instead of hardcoding `status: 'modified'`. A patch that only
+  adds tests therefore no longer escalates a greenfield verify gate.
+- **Human-only board gate prompts.** `projectWorkItemEvent` projects the reply command and bound token only
+  for `gate: 'human'`; `agent`/`policy:*` gate requests are skipped, and their `gate.decided` projection still
+  records the decision. Board threads no longer show "Gate is waiting" prompts for agent gates that the worker
+  decides immediately.
+- **Tests:** `packages/evals/test/regression-proof.test.ts` (added vs modified vs deleted, mixed, missing base),
+  `packages/orchestration/test/patch.test.ts` (`classifyChangedFiles`), `packages/core/test/board.test.ts`
+  (human token/reply, agent/policy null, agent decision still projects). `bun run ci` passed: 1373 tests across
+  134 files; `openspec validate --all` 37/37.
+- The `site/`-scoped validation contract (run `npm test`/`tsc` in `site/` instead of repo-level `bun` checks)
+  remains a separate factory-definition improvement; the verify gate still reports the irrelevant repo-level
+  checks as missing even though `enforce: false` means they do not block by themselves.

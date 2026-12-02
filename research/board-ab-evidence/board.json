@@ -1,0 +1,1626 @@
+{
+  "mode": "board",
+  "factoryId": "fac_01M8V3WV6FXGPB8QXFKY2BG6SE",
+  "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+  "startedAt": "2026-12-02T10:13:13.324Z",
+  "terminalAt": "2026-12-02T11:40:25.711Z",
+  "durationMs": 5232399,
+  "terminal": {
+    "status": "escalated",
+    "stage": "review",
+    "prUrl": "http://localhost:3000/extras/forgejo/acme/url-shortener/pulls/1",
+    "prNumber": 1,
+    "error": null,
+    "summary": null
+  },
+  "gates": [
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "triage",
+      "attempt": 1,
+      "gate": "human",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-triage-1",
+      "decision": "approve",
+      "actor": "board:factory:local:board",
+      "reason": "board A/B approval",
+      "feedback": null,
+      "verdict": null,
+      "automatic": false,
+      "requestedAt": "2026-12-02T10:14:23.881Z",
+      "slaAt": "2026-12-03T10:14:23.874Z",
+      "decidedAt": "2026-12-02T10:14:31.069Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "spec",
+      "attempt": 1,
+      "gate": "human",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-spec-1",
+      "decision": "approve",
+      "actor": "board:factory:local:board",
+      "reason": "board A/B approval",
+      "feedback": null,
+      "verdict": null,
+      "automatic": false,
+      "requestedAt": "2026-12-02T10:19:53.187Z",
+      "slaAt": "2026-12-03T10:19:53.181Z",
+      "decidedAt": "2026-12-02T10:20:00.884Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "implement",
+      "attempt": 1,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-implement-1",
+      "decision": "approve",
+      "actor": "implement",
+      "reason": "agent verdict: approve",
+      "feedback": null,
+      "verdict": {
+        "source": "structured",
+        "summary": "Created the dependency-free TypeScript URL shortener in site/ with all required endpoints, idempotent deterministic codes, full test coverage and run/test/build documentation. All 8 Node test-runner tests pass.",
+        "decision": "approve",
+        "findings": [
+          "No blocking findings. Typecheck was not executed locally because npm install was intentionally skipped; the tsconfig is provided for the build script."
+        ]
+      },
+      "automatic": true,
+      "requestedAt": "2026-12-02T10:28:12.658Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T10:28:12.666Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "review",
+      "attempt": 1,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-review-1-gate",
+      "decision": "request_changes",
+      "actor": "review",
+      "reason": "slop budget exceeded",
+      "feedback": "slop budget exceeded: 527 diff lines > 500",
+      "verdict": null,
+      "automatic": true,
+      "requestedAt": "2026-12-02T10:40:41.332Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T10:40:41.338Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "implement",
+      "attempt": 2,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-implement-2",
+      "decision": "approve",
+      "actor": "implement",
+      "reason": "agent verdict: approve",
+      "feedback": null,
+      "verdict": {
+        "source": "structured",
+        "summary": "Implemented the requested dependency-free TypeScript URL shortener in site/ with all specified endpoints, deterministic idempotent codes, an in-memory store, comprehensive Node test-runner coverage, and a README. npm test passes 8/8 tests. The tsc build script is configured but was not run because npm install was prohibited.",
+        "decision": "approve",
+        "findings": []
+      },
+      "automatic": true,
+      "requestedAt": "2026-12-02T10:48:08.761Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T10:48:08.769Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "review",
+      "attempt": 2,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-review-2-gate",
+      "decision": "request_changes",
+      "actor": "review",
+      "reason": "slop budget exceeded",
+      "feedback": "slop budget exceeded: 526 diff lines > 500",
+      "verdict": null,
+      "automatic": true,
+      "requestedAt": "2026-12-02T10:57:40.742Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T10:57:40.747Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "implement",
+      "attempt": 3,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-implement-3",
+      "decision": "approve",
+      "actor": "implement",
+      "reason": "agent verdict: approve",
+      "feedback": null,
+      "verdict": {
+        "source": "structured",
+        "summary": "Implemented the dependency-free URL shortener in site/ with all required endpoints, deterministic idempotent codes, validation, tests, and README. All 7 tests pass.",
+        "decision": "approve",
+        "findings": []
+      },
+      "automatic": true,
+      "requestedAt": "2026-12-02T11:11:48.643Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T11:11:48.652Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "review",
+      "attempt": 3,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-review-3-gate",
+      "decision": "approve",
+      "actor": "review",
+      "reason": "agent gate satisfied by the gate evidence",
+      "feedback": null,
+      "verdict": null,
+      "automatic": true,
+      "requestedAt": "2026-12-02T11:21:33.956Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T11:21:33.961Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "verify",
+      "attempt": 1,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-verify-1",
+      "decision": "request_changes",
+      "actor": "qa",
+      "reason": "validation incomplete",
+      "feedback": "validation incomplete: missing typecheck, lint, test, e2e, regression: pre-patch proof missing",
+      "verdict": {
+        "source": "structured",
+        "summary": "site/ matches the spec and passes npm test (7/7), tsc --noEmit, and a live curl smoke test on port 3100 (create 201, idempotent code, 302 redirect to original URL, list 200, unknown code 404, invalid URL 400). Server stopped and temporary install/log artifacts removed; source untouched. Repo-level bun checks are unavailable in this container and do not cover site/, which is outside the Bun workspaces.",
+        "decision": "approve",
+        "findings": [
+          "All four required files exist and routes match the spec exactly.",
+          "npm test: 7 pass / 0 fail; npm run build: exit 0 with no diagnostics.",
+          "Smoke test: POST returns 201 with short_url 3VOIPhmXSNu, repeat POST returns the same code, GET /api/shorturl/3VOIPhmXSNu returns 302 with Location https://example.com/a, GET /api/shorturl lists the link, unknown code returns 404 {\"error\":\"not found\"}, invalid and non-http URLs return 400 {\"error\":\"invalid url\"}.",
+          "Non-blocking: short codes are 11 base62 chars because padStart(7) is a no-op for an 8-byte hash; spec sets no length requirement.",
+          "bun is not installed in this container, so repo-level typecheck/lint/test/e2e could not run (exit 127); site/ is not a workspace member and these checks do not cover it."
+        ]
+      },
+      "automatic": true,
+      "requestedAt": "2026-12-02T11:24:14.868Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T11:24:14.873Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "review",
+      "attempt": 4,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-review-4-gate",
+      "decision": "approve",
+      "actor": "review",
+      "reason": "agent gate satisfied by the gate evidence",
+      "feedback": null,
+      "verdict": null,
+      "automatic": true,
+      "requestedAt": "2026-12-02T11:37:24.873Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T11:37:24.878Z"
+    },
+    {
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "stage": "verify",
+      "attempt": 2,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V3WXRSKXT36CCXSFD1J3X1-verify-2",
+      "decision": "request_changes",
+      "actor": "qa",
+      "reason": "validation incomplete",
+      "feedback": "validation incomplete: missing typecheck, lint, test, e2e, regression: pre-patch proof missing",
+      "verdict": {
+        "source": "structured",
+        "summary": "URL shortener in site/ meets the spec: files present, 7/7 tests pass, tsc --noEmit clean, and the live curl smoke test on port 3100 returned 201+short_url, 302+original URL, the listed link, 400 invalid url and 404 not found. Server stopped and all temp artifacts (node_modules, lockfile, logs) removed without touching source.",
+        "decision": "approve",
+        "findings": [
+          "Repo-level validation commands (bun run typecheck/lint/test/e2e) are not runnable in this environment: bun is absent and root node_modules is not installed; site-level tsc and node --test were used instead.",
+          "site/ is untracked (?? site/) \u2014 the implementation was not committed in this workspace.",
+          "README example short code is 7 chars while real codes are 11 chars (cosmetic documentation mismatch)."
+        ]
+      },
+      "automatic": true,
+      "requestedAt": "2026-12-02T11:40:12.935Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T11:40:12.940Z"
+    }
+  ],
+  "gateDecisionMode": [
+    "triage:board-reply",
+    "spec:board-reply",
+    "implement:agent",
+    "review:agent",
+    "implement:agent",
+    "review:agent",
+    "implement:agent",
+    "review:agent",
+    "verify:agent",
+    "review:agent",
+    "verify:agent"
+  ],
+  "events": [
+    {
+      "type": "work_item.created",
+      "stage": "triage",
+      "actor": "board"
+    },
+    {
+      "type": "context.pack",
+      "stage": "triage",
+      "actor": "api"
+    },
+    {
+      "type": "judgement.call",
+      "stage": "triage",
+      "actor": "deterministic"
+    },
+    {
+      "type": "experiment.flag_created",
+      "stage": null,
+      "actor": "foreman"
+    },
+    {
+      "type": "experiment.flag_evaluated",
+      "stage": null,
+      "actor": "foreman"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "triage",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "triage",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "triage",
+      "actor": "board:factory:local:board"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "spec",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "spec",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "spec",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "spec",
+      "actor": "board:factory:local:board"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "implement",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "implement",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "implement",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "implement",
+      "actor": "implement"
+    },
+    {
+      "type": "regression.required",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "dependency.changed",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "guard.checked",
+      "stage": null,
+      "actor": "guard"
+    },
+    {
+      "type": "pr.commit",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "pr.opened",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-2"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-1"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "judge"
+    },
+    {
+      "type": "slop.measured",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "slop.budget_exceeded",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "review.packet",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "review",
+      "actor": "review"
+    },
+    {
+      "type": "loop.requested_changes",
+      "stage": "review",
+      "actor": "review"
+    },
+    {
+      "type": "lesson.proposed",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "implement",
+      "actor": "foreman"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "implement",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "implement",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "implement",
+      "actor": "implement"
+    },
+    {
+      "type": "regression.required",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "dependency.changed",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "guard.checked",
+      "stage": null,
+      "actor": "guard"
+    },
+    {
+      "type": "pr.commit",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-1"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-2"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "judge"
+    },
+    {
+      "type": "slop.measured",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "slop.budget_exceeded",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "review.packet",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "review",
+      "actor": "review"
+    },
+    {
+      "type": "loop.requested_changes",
+      "stage": "review",
+      "actor": "review"
+    },
+    {
+      "type": "lesson.proposed",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "implement",
+      "actor": "foreman"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "implement",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "implement",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "implement",
+      "actor": "implement"
+    },
+    {
+      "type": "regression.required",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "dependency.changed",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "guard.checked",
+      "stage": null,
+      "actor": "guard"
+    },
+    {
+      "type": "pr.commit",
+      "stage": "implement",
+      "actor": "forge"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-2"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-1"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "judge"
+    },
+    {
+      "type": "slop.measured",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "review.packet",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "review",
+      "actor": "review"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "verify",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "verify",
+      "actor": "foreman"
+    },
+    {
+      "type": "validation.evidence",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "regression.missing",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "evidence.attestation",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "verify",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "checks.recorded",
+      "stage": "verify",
+      "actor": "forge"
+    },
+    {
+      "type": "loop.requested_changes",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "lesson.proposed",
+      "stage": "verify",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-2"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-1"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "judge"
+    },
+    {
+      "type": "slop.measured",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "review.packet",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "review",
+      "actor": "review"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "verify",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "verify",
+      "actor": "foreman"
+    },
+    {
+      "type": "validation.evidence",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "dependency.review",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "regression.missing",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "evidence.attestation",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "verify",
+      "actor": "foreman"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "checks.recorded",
+      "stage": "verify",
+      "actor": "forge"
+    },
+    {
+      "type": "loop.requested_changes",
+      "stage": "verify",
+      "actor": "qa"
+    },
+    {
+      "type": "lesson.proposed",
+      "stage": "verify",
+      "actor": "foreman"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "review",
+      "actor": "foreman"
+    },
+    {
+      "type": "loop.escalated",
+      "stage": "verify",
+      "actor": null
+    },
+    {
+      "type": "work_item.status",
+      "stage": "review",
+      "actor": "foreman"
+    }
+  ],
+  "reviewPacket": {
+    "intent": "Build a small URL shortener microservice in the `site/` directory.",
+    "attempt": 4,
+    "planRef": null,
+    "riskTier": "medium",
+    "decisions": [
+      {
+        "at": "2026-12-02T11:37:24.847Z",
+        "ref": "review:review:committee",
+        "actor": "judge",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T11:37:24.836Z",
+        "ref": "review:review:reviewer-1",
+        "actor": "reviewer-1",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T11:33:32.786Z",
+        "ref": "review:review:reviewer-2",
+        "actor": "reviewer-2",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T11:24:14.873Z",
+        "ref": "gate:verify:1",
+        "actor": "qa",
+        "reason": "validation incomplete",
+        "decision": "request_changes"
+      },
+      {
+        "at": "2026-12-02T11:21:33.961Z",
+        "ref": "gate:review:3",
+        "actor": "review",
+        "reason": "agent gate satisfied by the gate evidence",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T11:21:33.927Z",
+        "ref": "review:review:committee",
+        "actor": "judge",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T11:21:33.914Z",
+        "ref": "review:review:reviewer-1",
+        "actor": "reviewer-1",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T11:19:13.258Z",
+        "ref": "review:review:reviewer-2",
+        "actor": "reviewer-2",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T11:11:48.652Z",
+        "ref": "gate:implement:3",
+        "actor": "implement",
+        "reason": "agent verdict: approve",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T10:57:40.747Z",
+        "ref": "gate:review:2",
+        "actor": "review",
+        "reason": "slop budget exceeded",
+        "decision": "request_changes"
+      }
+    ],
+    "diffStats": {
+      "additions": 500,
+      "deletions": 0
+    },
+    "readFirst": [
+      {
+        "why": "largest change",
+        "path": "site/src/server.ts"
+      },
+      {
+        "why": "largest change",
+        "path": "site/test/server.test.ts"
+      },
+      {
+        "why": "largest change",
+        "path": "site/README.md"
+      },
+      {
+        "why": "largest change",
+        "path": "site/package.json"
+      },
+      {
+        "why": "largest change",
+        "path": "site/tsconfig.json"
+      }
+    ],
+    "standards": {
+      "status": "pass",
+      "schemaChanges": 0,
+      "maxSchemaChanges": 3,
+      "publicApiChanges": 0,
+      "maxPublicApiChanges": 5
+    },
+    "assertions": [
+      {
+        "id": "typecheck",
+        "status": "fail",
+        "evidence": "cd /workspace && bun run typecheck \u2192 /usr/bin/bash: line 1: bun: command not found (exit 127). Bun monorepo checks unavailable in this container and do not cover site/, which is outside workspaces. Site-level equivalent: cd site && npm run build (tsc --noEmit) \u2192 exit 0."
+      },
+      {
+        "id": "lint",
+        "status": "fail",
+        "evidence": "cd /workspace && bun run lint \u2192 bun: command not found (exit 127). Site-level TypeScript strictness is covered by tsc --noEmit (exit 0)."
+      },
+      {
+        "id": "test",
+        "status": "fail",
+        "evidence": "cd /workspace && bun run test \u2192 bun: command not found (exit 127). Site-level equivalent: cd site && npm test \u2192 7 tests, 7 pass, 0 fail."
+      },
+      {
+        "id": "e2e",
+        "status": "fail",
+        "evidence": "cd /workspace && bun run e2e \u2192 bun: command not found (exit 127). No Playwright/bun environment in this QA container; manual live HTTP smoke test substituted and passed."
+      },
+      {
+        "id": "manual-acceptance",
+        "status": "pass",
+        "evidence": "Live server on PORT=3100: POST /api/shorturl \u2192 201 {\"original_url\":\"https://example.com/a\",\"short_url\":\"3VOIPhmXSNu\"}; repeat POST same code (idempotent); GET /api/shorturl/3VOIPhmXSNu \u2192 302 https://example.com/a; GET /api/shorturl \u2192 {\"links\":[{...}]}; unknown code \u2192 404; invalid URL \u2192 400 {\"error\":\"invalid url\"}. npm test 7/7 pass and tsc --noEmit exit 0. Server stopped, temp files removed."
+      }
+    ],
+    "slopActual": {
+      "additions": 500,
+      "deletions": 0,
+      "diffLines": 500,
+      "changedFiles": 6,
+      "complexityDelta": null,
+      "newDependencies": 3,
+      "duplicationDeltaPercent": null
+    },
+    "slopBudget": {
+      "maxDiffLines": 500,
+      "maxChangedFiles": 15,
+      "maxComplexityDelta": 10,
+      "maxNewDependencies": 10,
+      "maxDuplicationDeltaPercent": 1
+    },
+    "slopStatus": "pass",
+    "attestation": {
+      "hash": "f5358c7b08588681281129dce766713a88087ffbc962ae5d25c8a27d0de681d1",
+      "commit": "e56f801838f96ef380f414771eb3f0e89acf19b0",
+      "factory": "url-shortener",
+      "version": "v1alpha1",
+      "waivers": [],
+      "findings": [],
+      "riskTier": "medium",
+      "approvals": [
+        {
+          "at": "2026-12-02T10:14:31.069Z",
+          "role": "reviewer",
+          "actor": "board:factory:local:board",
+          "human": true,
+          "commit": "e56f801838f96ef380f414771eb3f0e89acf19b0"
+        },
+        {
+          "at": "2026-12-02T10:20:00.884Z",
+          "role": "reviewer",
+          "actor": "board:factory:local:board",
+          "human": true,
+          "commit": "e56f801838f96ef380f414771eb3f0e89acf19b0"
+        }
+      ],
+      "createdAt": "2026-12-02T11:24:14.863Z",
+      "acceptance": {
+        "missing": [],
+        "complete": true
+      },
+      "testChange": "not_required",
+      "validation": {
+        "missing": [
+          "typecheck",
+          "lint",
+          "test",
+          "e2e"
+        ],
+        "complete": true
+      },
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "dependencies": "pass",
+      "toolVersions": {
+        "bun": "1.4.4",
+        "node": "26.3.0"
+      },
+      "definitionCommit": "807b59b130026aa577a6e9eab6be5edd92af71c6"
+    },
+    "blastRadius": {
+      "paths": [
+        "site/README.md",
+        "site/package.json",
+        "site/src/index.ts",
+        "site/src/server.ts",
+        "site/test/server.test.ts",
+        "site/tsconfig.json"
+      ],
+      "highRiskPaths": [],
+      "schemaChanges": 0,
+      "publicApiChanges": 0
+    },
+    "changedFiles": 6,
+    "dependencies": {
+      "added": [
+        {
+          "file": "site/package.json",
+          "name": "@types/node",
+          "section": "devDependencies",
+          "version": "^22.10.0"
+        },
+        {
+          "file": "site/package.json",
+          "name": "tsx",
+          "section": "devDependencies",
+          "version": "^4.19.2"
+        },
+        {
+          "file": "site/package.json",
+          "name": "typescript",
+          "section": "devDependencies",
+          "version": "^5.7.2"
+        }
+      ],
+      "status": "pass",
+      "removed": [],
+      "evaluation": {
+        "added": [
+          {
+            "file": "site/package.json",
+            "name": "@types/node",
+            "section": "devDependencies",
+            "version": "^22.10.0"
+          },
+          {
+            "file": "site/package.json",
+            "name": "tsx",
+            "section": "devDependencies",
+            "version": "^4.19.2"
+          },
+          {
+            "file": "site/package.json",
+            "name": "typescript",
+            "section": "devDependencies",
+            "version": "^5.7.2"
+          }
+        ],
+        "status": "pass",
+        "removed": [],
+        "violations": [],
+        "missingEvidence": []
+      }
+    },
+    "comprehension": {
+      "filesWithoutTests": 5,
+      "modulesWithoutOwner": 0,
+      "estimatedReadMinutes": 3
+    },
+    "openQuestions": [],
+    "reviewerRoles": [
+      "correctness"
+    ],
+    "contextPackRef": "url-shortener@807b59b130026aa577a6e9eab6be5edd92af71c6#context-pack",
+    "proofArtifacts": [
+      {
+        "hash": "3c34a8727d7819ce40c11821e19c54e1d59536900435790cb90f12eb6ed104f5",
+        "kind": "file",
+        "path": "events.jsonl",
+        "label": "events.jsonl",
+        "commit": "807b59b130026aa577a6e9eab6be5edd92af71c6"
+      },
+      {
+        "hash": "9cc65dac6db6be5d3b3cc8ba9afa5ff0f2781cf4134a03945e503a91c92e25dd",
+        "kind": "file",
+        "path": "patch.diff",
+        "label": "patch.diff",
+        "commit": "807b59b130026aa577a6e9eab6be5edd92af71c6"
+      }
+    ],
+    "testChangeReview": {
+      "owner": null,
+      "reason": "no_test_changes",
+      "status": "not_required",
+      "required": false,
+      "testFiles": [],
+      "deletedAssertions": 0
+    },
+    "reviewerChecklist": [
+      "Intent matches the approved plan and the vertical slice.",
+      "The diff stays inside the intended scope; no unrelated files changed.",
+      "Every required assertion passed with concrete evidence.",
+      "No architecture boundary, dependency-cycle or public-API regression.",
+      "No new duplication, dead code or unjustified dependency.",
+      "Open questions are answered or explicitly accepted by the reviewer."
+    ],
+    "acceptanceCriteria": [],
+    "architectureImpact": []
+  },
+  "validation": {
+    "contract": {
+      "version": "v1alpha1",
+      "workItemId": "wi_01M8V3WXRSKXT36CCXSFD1J3X1",
+      "factory": "url-shortener",
+      "definitionCommit": "807b59b130026aa577a6e9eab6be5edd92af71c6",
+      "createdAt": "2026-12-02T10:13:13.295Z",
+      "enforce": false,
+      "checks": [
+        {
+          "id": "typecheck",
+          "title": "Typecheck",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run typecheck",
+          "expected": "exit code 0"
+        },
+        {
+          "id": "lint",
+          "title": "Lint",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run lint",
+          "expected": "exit code 0"
+        },
+        {
+          "id": "test",
+          "title": "Unit and component tests",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run test",
+          "expected": "exit code 0"
+        },
+        {
+          "id": "e2e",
+          "title": "End-to-end tests",
+          "tier": "e2e",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run e2e",
+          "expected": "exit code 0"
+        },
+        {
+          "id": "manual-acceptance",
+          "title": "Manual acceptance: Build a small URL shortener microservice in the `site/` directory.",
+          "tier": "manual",
+          "required": true,
+          "evidence": "manual",
+          "expected": "a reviewer confirms the acceptance criterion"
+        }
+      ],
+      "acceptanceCriteria": [],
+      "risks": [],
+      "source": "inferred"
+    },
+    "checks": [
+      {
+        "check": {
+          "id": "typecheck",
+          "title": "Typecheck",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run typecheck",
+          "expected": "exit code 0"
+        },
+        "status": "fail",
+        "source": "agent",
+        "evidence": {
+          "checkId": "typecheck",
+          "status": "fail",
+          "source": "agent",
+          "detail": "bun run typecheck not runnable: bun not installed and repo node_modules absent. Site-level equivalent passed: cd site && npm run build (tsc --noEmit) exit 0."
+        }
+      },
+      {
+        "check": {
+          "id": "lint",
+          "title": "Lint",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run lint",
+          "expected": "exit code 0"
+        },
+        "status": "fail",
+        "source": "agent",
+        "evidence": {
+          "checkId": "lint",
+          "status": "fail",
+          "source": "agent",
+          "detail": "bun run lint not runnable: bun not installed (script aliases bun run typecheck). Site-level tsc --noEmit passed with no diagnostics."
+        }
+      },
+      {
+        "check": {
+          "id": "test",
+          "title": "Unit and component tests",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run test",
+          "expected": "exit code 0"
+        },
+        "status": "fail",
+        "source": "agent",
+        "evidence": {
+          "checkId": "test",
+          "status": "fail",
+          "source": "agent",
+          "detail": "bun run test not runnable: bun not installed. Site-level equivalent passed: cd site && npm test -> 7 pass, 0 fail (node --import tsx --test test/server.test.ts)."
+        }
+      },
+      {
+        "check": {
+          "id": "e2e",
+          "title": "End-to-end tests",
+          "tier": "e2e",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run e2e",
+          "expected": "exit code 0"
+        },
+        "status": "fail",
+        "source": "agent",
+        "evidence": {
+          "checkId": "e2e",
+          "status": "fail",
+          "source": "agent",
+          "detail": "bun run e2e not runnable: bun not installed, apps/web deps absent. Substitute live smoke test on port 3100 passed (201 create, 302 redirect to https://example.com/a, list, 400 invalid url, 404 unknown)."
+        }
+      },
+      {
+        "check": {
+          "id": "manual-acceptance",
+          "title": "Manual acceptance: Build a small URL shortener microservice in the `site/` directory.",
+          "tier": "manual",
+          "required": true,
+          "evidence": "manual",
+          "expected": "a reviewer confirms the acceptance criterion"
+        },
+        "status": "pass",
+        "source": "agent",
+        "evidence": {
+          "checkId": "manual-acceptance",
+          "status": "pass",
+          "source": "agent",
+          "detail": "Inspected site/package.json, site/src/server.ts, site/test/server.test.ts, site/README.md; routes and status codes match the board spec, in-memory deterministic idempotent codes, npm test 7/7, tsc --noEmit clean, and curl smoke test verified create/redirect/list/invalid-url/unknown-code against the live server on port 3100."
+        }
+      }
+    ],
+    "complete": false,
+    "missing": [
+      "typecheck",
+      "lint",
+      "test",
+      "e2e"
+    ]
+  },
+  "boardThread": {
+    "rootId": "10",
+    "messages": [
+      {
+        "id": "10",
+        "by": "factory:local:board",
+        "text": "Build a small URL shortener microservice in the `site/` directory.\n\nRequirements:\n- `site/package.json` with `dev`, `test` and `build` scripts; TypeScript; no runtime dependencies (use `node:http`).\n- `site/src/server.ts` exporting `createServer()` with:\n  - `POST /api/shorturl` with JSON `{ \"url\": \"https://\u2026\" }` \u2192 `201 { \"original_url\": \"\u2026\", \"short_url\": \"<code>\" }`; invalid/non-http(s) input \u2192 `400 { \"error\": \"invalid url\" }`.\n  - `GET /api/shorturl/:code` \u2192 `302` with `Location: <original_url>`; unknown code \u2192 `404 { \"error\": \"not found\" }`.\n  - `GET /api/shorturl` \u2192 `200 { \"links\": [{ \"original_url\", \"short_url\" }] }`.\n- An in-memory store; the short code is deterministic and idempotent for the same URL (a stable hash in base62 is fine).\n- `site/test/server.test.ts` covering create, idempotency, invalid URL, redirect, unknown code and list.\n- `site/README.md` with run/test instructions.\n- Do not run `npm install`; just write the files. Keep everything inside `site/`."
+      },
+      {
+        "id": "11",
+        "by": "factory:local:board+factory",
+        "text": "Work item `wi_01M8V3WXRSKXT36CCXSFD1J3X1` created\n<!-- factory:event:15773 -->"
+      },
+      {
+        "id": "12",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `triage` is waiting** (human, attempt 1)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 triage 0c1fd574cde6ee50`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 triage 0c1fd574cde6ee50 <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 triage 0c1fd574cde6ee50 <reason>`\nThe token is bound to attempt 1; an old token is ignored.\n<!-- factory:event:15779 -->"
+      },
+      {
+        "id": "13",
+        "by": "factory:local:board",
+        "text": "/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 triage 0c1fd574cde6ee50 board A/B approval"
+      },
+      {
+        "id": "14",
+        "by": "factory:local:board+factory",
+        "text": "Gate `triage` decided: **approve** by board:factory:local:board \u2014 board A/B approval\n<!-- factory:event:15780 -->"
+      },
+      {
+        "id": "15",
+        "by": "factory:local:board+factory",
+        "text": "Stage `triage` \u2192 `spec`\n<!-- factory:event:15782 -->"
+      },
+      {
+        "id": "16",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `spec` is waiting** (human, attempt 1)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 spec 80f16e049ee63ea7`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 spec 80f16e049ee63ea7 <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 spec 80f16e049ee63ea7 <reason>`\nThe token is bound to attempt 1; an old token is ignored.\n<!-- factory:event:15783 -->"
+      },
+      {
+        "id": "17",
+        "by": "factory:local:board",
+        "text": "/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 spec 80f16e049ee63ea7 board A/B approval"
+      },
+      {
+        "id": "18",
+        "by": "factory:local:board+factory",
+        "text": "Gate `spec` decided: **approve** by board:factory:local:board \u2014 board A/B approval\n<!-- factory:event:15784 -->"
+      },
+      {
+        "id": "19",
+        "by": "factory:local:board+factory",
+        "text": "Stage `spec` \u2192 `implement`\n<!-- factory:event:15786 -->"
+      },
+      {
+        "id": "20",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `implement` is waiting** (agent, attempt 1)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 implement 75c38fedcf77488c`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 implement 75c38fedcf77488c <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 implement 75c38fedcf77488c <reason>`\nThe token is bound to attempt 1; an old token is ignored.\n<!-- factory:event:15787 -->"
+      },
+      {
+        "id": "21",
+        "by": "factory:local:board+factory",
+        "text": "Gate `implement` decided: **approve** by implement \u2014 agent verdict: approve\n<!-- factory:event:15788 -->"
+      },
+      {
+        "id": "22",
+        "by": "factory:local:board+factory",
+        "text": "PR branch committed at `a0d9a71a3201475c2e20deaca7f0bd58c6977a02`\n<!-- factory:event:15792 -->"
+      },
+      {
+        "id": "23",
+        "by": "factory:local:board+factory",
+        "text": "Pull request opened\n<!-- factory:event:15793 -->"
+      },
+      {
+        "id": "24",
+        "by": "factory:local:board+factory",
+        "text": "Stage `implement` \u2192 `review`\n<!-- factory:event:15795 -->"
+      },
+      {
+        "id": "25",
+        "by": "factory:local:board+factory",
+        "text": "Slop measured: see the packet\n<!-- factory:event:15799 -->"
+      },
+      {
+        "id": "26",
+        "by": "factory:local:board+factory",
+        "text": "Review packet assembled; the human gate has the evidence.\n<!-- factory:event:15801 -->"
+      },
+      {
+        "id": "27",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `review` is waiting** (agent, attempt 1)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 review 4e72bc2ac45e9416`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 review 4e72bc2ac45e9416 <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 review 4e72bc2ac45e9416 <reason>`\nThe token is bound to attempt 1; an old token is ignored.\n<!-- factory:event:15802 -->"
+      },
+      {
+        "id": "28",
+        "by": "factory:local:board+factory",
+        "text": "Gate `review` decided: **request_changes** by review \u2014 slop budget exceeded\n<!-- factory:event:15803 -->"
+      },
+      {
+        "id": "29",
+        "by": "factory:local:board+factory",
+        "text": "Lesson proposed: gate requested changes: slop budget exceeded: 527 diff lines > 500\n<!-- factory:event:15805 -->"
+      },
+      {
+        "id": "30",
+        "by": "factory:local:board+factory",
+        "text": "Stage `review` \u2192 `implement`\n<!-- factory:event:15806 -->"
+      },
+      {
+        "id": "31",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `implement` is waiting** (agent, attempt 2)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 implement 5c732f2738c895ad`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 implement 5c732f2738c895ad <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 implement 5c732f2738c895ad <reason>`\nThe token is bound to attempt 2; an old token is ignored.\n<!-- factory:event:15808 -->"
+      },
+      {
+        "id": "32",
+        "by": "factory:local:board+factory",
+        "text": "Gate `implement` decided: **approve** by implement \u2014 agent verdict: approve\n<!-- factory:event:15809 -->"
+      },
+      {
+        "id": "33",
+        "by": "factory:local:board+factory",
+        "text": "PR branch committed at `306c8bc5e8fbfdd80bbb591bc51db708fb5022db`\n<!-- factory:event:15813 -->"
+      },
+      {
+        "id": "34",
+        "by": "factory:local:board+factory",
+        "text": "Stage `implement` \u2192 `review`\n<!-- factory:event:15815 -->"
+      },
+      {
+        "id": "35",
+        "by": "factory:local:board+factory",
+        "text": "Slop measured: see the packet\n<!-- factory:event:15819 -->"
+      },
+      {
+        "id": "36",
+        "by": "factory:local:board+factory",
+        "text": "Review packet assembled; the human gate has the evidence.\n<!-- factory:event:15821 -->"
+      },
+      {
+        "id": "37",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `review` is waiting** (agent, attempt 2)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 review beb35448af72e75f`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 review beb35448af72e75f <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 review beb35448af72e75f <reason>`\nThe token is bound to attempt 2; an old token is ignored.\n<!-- factory:event:15822 -->"
+      },
+      {
+        "id": "38",
+        "by": "factory:local:board+factory",
+        "text": "Gate `review` decided: **request_changes** by review \u2014 slop budget exceeded\n<!-- factory:event:15823 -->"
+      },
+      {
+        "id": "39",
+        "by": "factory:local:board+factory",
+        "text": "Lesson proposed: gate requested changes: slop budget exceeded: 526 diff lines > 500\n<!-- factory:event:15825 -->"
+      },
+      {
+        "id": "40",
+        "by": "factory:local:board+factory",
+        "text": "Stage `review` \u2192 `implement`\n<!-- factory:event:15826 -->"
+      },
+      {
+        "id": "41",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `implement` is waiting** (agent, attempt 3)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 implement 648121d9cffa5089`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 implement 648121d9cffa5089 <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 implement 648121d9cffa5089 <reason>`\nThe token is bound to attempt 3; an old token is ignored.\n<!-- factory:event:15828 -->"
+      },
+      {
+        "id": "42",
+        "by": "factory:local:board+factory",
+        "text": "Gate `implement` decided: **approve** by implement \u2014 agent verdict: approve\n<!-- factory:event:15829 -->"
+      },
+      {
+        "id": "43",
+        "by": "factory:local:board+factory",
+        "text": "PR branch committed at `e56f801838f96ef380f414771eb3f0e89acf19b0`\n<!-- factory:event:15833 -->"
+      },
+      {
+        "id": "44",
+        "by": "factory:local:board+factory",
+        "text": "Stage `implement` \u2192 `review`\n<!-- factory:event:15835 -->"
+      },
+      {
+        "id": "45",
+        "by": "factory:local:board+factory",
+        "text": "Slop measured: see the packet\n<!-- factory:event:15839 -->"
+      },
+      {
+        "id": "46",
+        "by": "factory:local:board+factory",
+        "text": "Review packet assembled; the human gate has the evidence.\n<!-- factory:event:15840 -->"
+      },
+      {
+        "id": "47",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `review` is waiting** (agent, attempt 3)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 review ed4f33b639533418`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 review ed4f33b639533418 <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 review ed4f33b639533418 <reason>`\nThe token is bound to attempt 3; an old token is ignored.\n<!-- factory:event:15841 -->"
+      },
+      {
+        "id": "48",
+        "by": "factory:local:board+factory",
+        "text": "Gate `review` decided: **approve** by review \u2014 agent gate satisfied by the gate evidence\n<!-- factory:event:15842 -->"
+      },
+      {
+        "id": "49",
+        "by": "factory:local:board+factory",
+        "text": "Stage `review` \u2192 `verify`\n<!-- factory:event:15844 -->"
+      },
+      {
+        "id": "50",
+        "by": "factory:local:board+factory",
+        "text": "Evidence attested for `e56f801838f96ef380f414771eb3f0e89acf19b0` (hash `f5358c7b0858\u2026`)\n<!-- factory:event:15847 -->"
+      },
+      {
+        "id": "51",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `verify` is waiting** (agent, attempt 1)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 verify 8864286cd3157517`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 verify 8864286cd3157517 <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 verify 8864286cd3157517 <reason>`\nThe token is bound to attempt 1; an old token is ignored.\n<!-- factory:event:15848 -->"
+      },
+      {
+        "id": "52",
+        "by": "factory:local:board+factory",
+        "text": "Gate `verify` decided: **request_changes** by qa \u2014 validation incomplete\n<!-- factory:event:15849 -->"
+      },
+      {
+        "id": "53",
+        "by": "factory:local:board+factory",
+        "text": "Checks recorded: see the run\n<!-- factory:event:15850 -->"
+      },
+      {
+        "id": "54",
+        "by": "factory:local:board+factory",
+        "text": "Lesson proposed: gate requested changes: validation incomplete: missing typecheck, lint, test, e2e, regression: pre-patch proof missing\n<!-- factory:event:15852 -->"
+      },
+      {
+        "id": "55",
+        "by": "factory:local:board+factory",
+        "text": "Stage `verify` \u2192 `review`\n<!-- factory:event:15853 -->"
+      },
+      {
+        "id": "56",
+        "by": "factory:local:board+factory",
+        "text": "Slop measured: see the packet\n<!-- factory:event:15858 -->"
+      },
+      {
+        "id": "57",
+        "by": "factory:local:board+factory",
+        "text": "Review packet assembled; the human gate has the evidence.\n<!-- factory:event:15859 -->"
+      },
+      {
+        "id": "58",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `review` is waiting** (agent, attempt 4)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 review b879f61be4b8358f`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 review b879f61be4b8358f <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 review b879f61be4b8358f <reason>`\nThe token is bound to attempt 4; an old token is ignored.\n<!-- factory:event:15860 -->"
+      },
+      {
+        "id": "59",
+        "by": "factory:local:board+factory",
+        "text": "Gate `review` decided: **approve** by review \u2014 agent gate satisfied by the gate evidence\n<!-- factory:event:15861 -->"
+      },
+      {
+        "id": "60",
+        "by": "factory:local:board+factory",
+        "text": "Stage `review` \u2192 `verify`\n<!-- factory:event:15863 -->"
+      },
+      {
+        "id": "61",
+        "by": "factory:local:board+factory",
+        "text": "Evidence attested for `e56f801838f96ef380f414771eb3f0e89acf19b0` (hash `b03abc102d3c\u2026`)\n<!-- factory:event:15867 -->"
+      },
+      {
+        "id": "62",
+        "by": "factory:local:board+factory",
+        "text": "**Gate `verify` is waiting** (agent, attempt 2)\nA verified reply decides it:\n- `/factory approve wi_01M8V3WXRSKXT36CCXSFD1J3X1 verify a03d5588c433c993`\n- `/factory reject wi_01M8V3WXRSKXT36CCXSFD1J3X1 verify a03d5588c433c993 <reason>`\n- `/factory request-changes wi_01M8V3WXRSKXT36CCXSFD1J3X1 verify a03d5588c433c993 <reason>`\nThe token is bound to attempt 2; an old token is ignored.\n<!-- factory:event:15868 -->"
+      },
+      {
+        "id": "63",
+        "by": "factory:local:board+factory",
+        "text": "Gate `verify` decided: **request_changes** by qa \u2014 validation incomplete\n<!-- factory:event:15869 -->"
+      },
+      {
+        "id": "64",
+        "by": "factory:local:board+factory",
+        "text": "Checks recorded: see the run\n<!-- factory:event:15870 -->"
+      },
+      {
+        "id": "65",
+        "by": "factory:local:board+factory",
+        "text": "Lesson proposed: gate requested changes: validation incomplete: missing typecheck, lint, test, e2e, regression: pre-patch proof missing\n<!-- factory:event:15872 -->"
+      },
+      {
+        "id": "66",
+        "by": "factory:local:board+factory",
+        "text": "Stage `verify` \u2192 `review`\n<!-- factory:event:15873 -->"
+      },
+      {
+        "id": "67",
+        "by": "factory:local:board+factory",
+        "text": "Work item status: **escalated**\n<!-- factory:event:15875 -->"
+      }
+    ]
+  },
+  "runs": [
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_verify_2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_review_4_r1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_review_4_r2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_verify_1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_review_3_r2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_review_3_r1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_implement_3",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_review_2_r1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_review_2_r2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_implement_2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_review_1_r2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_review_1_r1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_implement_1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_spec_1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V3WXRSKXT36CCXSFD1J3X1_triage_1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    }
+  ],
+  "prDiff": {
+    "files": 6,
+    "additions": 500,
+    "deletions": 0,
+    "diffLines": 500
+  }
+}

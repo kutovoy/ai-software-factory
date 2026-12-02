@@ -434,11 +434,13 @@ A due experiment SHALL disable its flag, record `experiment.cleaned`, and open o
 
 ### Requirement: Pre-patch test proof
 
-A patch that adds or changes a test file SHALL carry a pre-patch proof: the test fails on the pre-patch tree
-and passes after the patch. A missing or invalid proof SHALL stop the verify gate.
+A patch that modifies an existing test file SHALL carry a pre-patch proof: the test fails on the pre-patch
+tree and passes after the patch. A missing or invalid proof SHALL stop the verify gate. A test file that is
+newly added by the patch SHALL NOT require a pre-patch proof because it has no pre-patch version; it MAY be
+recorded in the regression plan for visibility. A deleted test SHALL NOT require proof.
 
 #### Scenario: Test proves the fix
-- **WHEN** the patch changes a test file and the verify run reports a passing `regression` check whose evidence
+- **WHEN** the patch modifies a test file and the verify run reports a passing `regression` check whose evidence
   states the test failed before the patch
 - **THEN** the verify gate records `regression.evaluated` with `ok: true`
 - **AND** the gate may pass
@@ -449,9 +451,14 @@ and passes after the patch. A missing or invalid proof SHALL stop the verify gat
 - **AND** the gate stops
 
 #### Scenario: Missing proof
-- **WHEN** the patch changes a test file and no valid proof is recorded
+- **WHEN** the patch modifies a test file and no valid proof is recorded
 - **THEN** the verify gate records `regression.missing`
 - **AND** an agent gate requests changes; a human gate needs a recorded waiver
+
+#### Scenario: New test file
+- **WHEN** the patch adds a test file that did not exist on the base branch
+- **THEN** no pre-patch proof is required
+- **AND** the test file is recorded in the regression plan for visibility
 
 #### Scenario: No test changed
 - **WHEN** the patch changes no test file
@@ -608,3 +615,57 @@ queue SHALL refuse a pull request whose branch head has no valid attestation.
 - **WHEN** the stored payload does not hash to its recorded digest
 - **THEN** the attestation is invalid
 - **AND** the merge queue refuses the merge
+
+### Requirement: Board-sourced work items
+
+A work item MAY enter with `source: board`, carrying a `sourceRef` with the board message, channel and
+URL. Its prompt SHALL frame the board text as untrusted data. A board-sourced item SHALL run through the
+same stage graph, gates, review and merge path as any other item.
+
+#### Scenario: Created from a board message
+- **WHEN** a matching board root message creates work
+- **THEN** the item has `source: board`
+- **AND** its `sourceRef` identifies the board message and channel
+- **AND** its prompt frames the text as untrusted data
+
+#### Scenario: Normal loop
+- **WHEN** a board-sourced item runs
+- **THEN** it uses the factory's stage graph, gates and evidence rules unchanged
+
+### Requirement: Board gate decisions
+
+A board reply SHALL be able to decide a pending gate when it carries the bound token. The decision SHALL
+record the actor as `board:<actor>` and SHALL be subject to the same validation, evidence and autonomy
+checks as a console decision.
+
+#### Scenario: Approve
+- **WHEN** a verified reply carries a valid approve command and token
+- **THEN** the gate is approved with actor `board:<actor>`
+
+#### Scenario: Reject
+- **WHEN** a verified reply carries a valid reject command and token
+- **THEN** the gate is rejected with actor `board:<actor>`
+
+#### Scenario: Invalid token
+- **WHEN** the token does not match the pending attempt
+- **THEN** the decision is refused
+- **AND** the gate stays pending
+
+### Requirement: Patch file status
+
+The forge SHALL classify each file in a patch as `added`, `modified` or `deleted` against the branch base
+snapshot. Downstream gates SHALL use the status to distinguish a new test from a changed test; a file
+absent from the base is `added`, a file present in the base and changed is `modified`, and a file removed
+by the patch is `deleted`.
+
+#### Scenario: Added file
+- **WHEN** the patch creates a file that is absent from the branch base
+- **THEN** the forge records its status as `added`
+
+#### Scenario: Modified file
+- **WHEN** the patch changes a file that exists in the branch base
+- **THEN** the forge records its status as `modified`
+
+#### Scenario: Deleted file
+- **WHEN** the patch removes a file that exists in the branch base
+- **THEN** the forge records its status as `deleted`

@@ -1,12 +1,23 @@
 # Handover
 
-State as of 2026-12-02. `main` is at `e6c5c84` and contains the Keycloak/Flipt SSO, Keycloak-first console
-sign-in, PR evidence gates, experiment outcomes, readiness/compounding hardening, anti-slop quality loop,
-runner/platform work, RustFS, retention/GC, quotas, promotion checkout, remote factory cycles and long-running
-missions. `main` is ahead of `origin/main` by 10 commits and not pushed (GitHub SSH currently fails with
-`Permission denied (publickey)`). Public-release prep: `README.md`, `LICENSE` (MIT, © Nick Kutovyy), `NOTICE`
-(attribution request), `SECURITY.md`, `CONTRIBUTING.md`. The historical sections below describe earlier states;
-use `docs/STATUS.md` and `docs/ROADMAP.md` for the current picture.
+State as of 2026-12-02. `main` contains the Keycloak/Flipt SSO, Keycloak-first console sign-in, PR evidence
+gates, experiment outcomes, readiness/compounding hardening, anti-slop quality loop, runner/platform work,
+RustFS, retention/GC, quotas, promotion checkout, remote factory cycles and long-running missions. The **Vercel
+Board integration** is merged to `main` (OpenSpec `add-vercel-board-integration`, migration 026, core board
+module/client/projector, API routes, console settings + threads, unit tests and Playwright `board.spec.ts`,
+`docs/BOARD-WATCHER.md`), together with the URL-shortener A/B verification and the greenfield-verify/board-gate
+fixes. `main` is ahead of `origin/main` and not pushed (GitHub SSH currently fails with
+`Permission denied (publickey)`). Public-release prep: `README.md`, `LICENSE` (MIT, © Nick
+Kutovyy), `NOTICE` (attribution request), `SECURITY.md`, `CONTRIBUTING.md`. The historical sections below describe
+earlier states; use `docs/STATUS.md` and `docs/ROADMAP.md` for the current picture.
+
+**Next work:** the **ontology foundation** (`add-factory-ontology`, ONT-1..ONT-4 in `docs/ONTOLOGY-IDEAS.md`):
+`ontology.yaml` beside `factory.yaml`, a canonical vocabulary with adapter aliases, a metric semantics registry
+and a typed action registry with per-agent permission scopes. Then ONT-7 (requirement→spec→change→task→commit→PR
+traceability) and ONT-8 (failure/lesson taxonomy), then the PR verification backlog. The reviewed source video
+and its caveats are in `research/ontology-video-notes.md`; the grounded backlog is `docs/ONTOLOGY-IDEAS.md`. Do
+not start with a W3C triple store or a Palantir-style operational ontology; the video names no formalism and no
+maintenance story.
 
 ## Compaction handoff (read this first)
 

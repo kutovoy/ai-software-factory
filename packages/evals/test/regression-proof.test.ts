@@ -18,17 +18,40 @@ describe('isTestFile', () => {
 });
 
 describe('planRegressionProof', () => {
-  it('requires proof when the patch adds or changes a test', () => {
+  it('requires proof when the patch modifies an existing test', () => {
+    const plan = planRegressionProof({
+      changedFiles: [{ path: 'src/foo.test.ts', status: 'modified' }],
+      baseRef: 'abc123',
+    });
+    expect(plan.required).toBe(true);
+    expect(plan.testFiles).toEqual(['src/foo.test.ts']);
+    expect(plan.addedTestFiles).toEqual([]);
+    expect(plan.reason).toBeNull();
+  });
+
+  it('does not require proof when the patch only adds a test', () => {
+    const plan = planRegressionProof({
+      changedFiles: [{ path: 'src/foo.test.ts', status: 'added' }],
+      baseRef: 'abc123',
+    });
+    expect(plan.required).toBe(false);
+    expect(plan.testFiles).toEqual([]);
+    expect(plan.addedTestFiles).toEqual(['src/foo.test.ts']);
+    expect(plan.reason).toBe('new_test_files_only');
+  });
+
+  it('separates added tests from modified tests in a mixed patch', () => {
     const plan = planRegressionProof({
       changedFiles: [
-        { path: 'src/foo.test.ts', status: 'added' },
+        { path: 'src/new.test.ts', status: 'added' },
+        { path: 'src/existing.test.ts', status: 'modified' },
         { path: 'src/foo.ts', status: 'modified' },
       ],
       baseRef: 'abc123',
     });
     expect(plan.required).toBe(true);
-    expect(plan.testFiles).toEqual(['src/foo.test.ts']);
-    expect(plan.reason).toBeNull();
+    expect(plan.testFiles).toEqual(['src/existing.test.ts']);
+    expect(plan.addedTestFiles).toEqual(['src/new.test.ts']);
   });
 
   it('ignores a deleted test: it cannot prove a fix', () => {
@@ -38,6 +61,15 @@ describe('planRegressionProof', () => {
     });
     expect(plan.required).toBe(false);
     expect(plan.reason).toBe('no_regression_test');
+  });
+
+  it('treats an unknown status as modified', () => {
+    const plan = planRegressionProof({
+      changedFiles: [{ path: 'src/foo.test.ts' }],
+      baseRef: 'abc123',
+    });
+    expect(plan.required).toBe(true);
+    expect(plan.testFiles).toEqual(['src/foo.test.ts']);
   });
 
   it('reports a missing base ref instead of guessing one', () => {
@@ -52,7 +84,7 @@ describe('planRegressionProof', () => {
 
 describe('decideRegressionProof', () => {
   const plan = planRegressionProof({
-    changedFiles: [{ path: 'src/foo.test.ts', status: 'added' }],
+    changedFiles: [{ path: 'src/foo.test.ts', status: 'modified' }],
     baseRef: 'abc123',
   });
 
@@ -82,6 +114,18 @@ describe('decideRegressionProof', () => {
     const decision = decideRegressionProof({ plan, prePatchExitCode: 127, patchedExitCode: 127 });
     expect(decision.ok).toBe(false);
     expect(decision.verdict).toBe('test_command_unavailable');
+  });
+
+  it('does not require proof for an added-only test patch', () => {
+    const added = planRegressionProof({
+      changedFiles: [{ path: 'src/foo.test.ts', status: 'added' }],
+      baseRef: 'abc',
+    });
+    const decision = decideRegressionProof({ plan: added, prePatchExitCode: 1, patchedExitCode: 0 });
+    expect(decision.verdict).toBe('no_regression_test');
+    expect(decision.reason).toBe(
+      'the patch adds new test files; a new test has no pre-patch version',
+    );
   });
 
   it('fails when no test file changed', () => {

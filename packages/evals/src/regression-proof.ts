@@ -1,9 +1,10 @@
 /**
  * Pre-patch test proof (change `harden-verification-and-review`, the FrontierCode idea).
  *
- * A new or changed regression test only proves something if it fails on the pre-patch tree.
- * This module is the deterministic decision layer: given the changed test files and the exit
- * codes of the test command before/after the patch, it decides whether the proof holds.
+ * A *modified* regression test only proves something if it fails on the pre-patch tree; a
+ * newly added test has no pre-patch version and is recorded without requiring proof. This
+ * module is the deterministic decision layer: given the changed test files and the exit codes
+ * of the test command before/after the patch, it decides whether the proof holds.
  * Running the command is the caller's job (a runner sandbox or the verify stage), so this
  * module stays pure and testable.
  */
@@ -17,10 +18,12 @@ export interface ChangedFileLike {
 }
 
 export interface RegressionProofPlan {
-  /** True when the patch changed at least one test file. */
+  /** True when the patch modifies at least one test file. */
   required: boolean;
-  /** Test files the patch added or modified (deleted tests do not prove a fix). */
+  /** Test files the patch modified (the files that need a pre-patch proof). */
   testFiles: string[];
+  /** Test files the patch added; recorded for visibility, never required. */
+  addedTestFiles: string[];
   /** The command the caller should run in both trees. */
   command: string;
   /** The base revision the pre-patch tree is built from. */
@@ -37,24 +40,37 @@ export function isTestFile(path: string): boolean {
 }
 
 /**
- * Plans the pre-patch proof. A deleted test cannot prove a fix; a patch with no test file is
- * `not_required` (the existing contract still applies). A missing base ref is reported, not
- * guessed.
+ * Plans the pre-patch proof. Only a *modified* test file can prove a fix: it has a pre-patch
+ * version that must fail. A newly added test has no pre-patch version, so it is recorded for
+ * visibility but does not make the proof required (the greenfield/TDD case). A deleted test is
+ * excluded. A missing base ref is reported, not guessed.
  */
 export function planRegressionProof(input: {
   changedFiles: ChangedFileLike[];
   testCommand?: string;
   baseRef?: string | null;
 }): RegressionProofPlan {
-  const testFiles = input.changedFiles
-    .filter((file) => file.status !== 'deleted' && isTestFile(file.path))
-    .map((file) => file.path.replace(/\\/g, '/'));
+  const normalized = input.changedFiles.map((file) => ({
+    path: file.path.replace(/\\/g, '/'),
+    status: file.status,
+  }));
+  const addedTestFiles = normalized
+    .filter((file) => file.status === 'added' && isTestFile(file.path))
+    .map((file) => file.path);
+  // An unknown status is treated as modified: conservative, because a proof is cheaper than
+  // silently accepting a changed test. `added`/`deleted` are the only exempt statuses.
+  const testFiles = normalized
+    .filter(
+      (file) =>
+        file.status !== 'added' && file.status !== 'deleted' && isTestFile(file.path),
+    )
+    .map((file) => file.path);
   const command = input.testCommand?.trim() || REGRESSION_TEST_COMMAND;
   const baseRef = input.baseRef?.trim() || null;
 
   let reason: string | null = null;
   if (testFiles.length === 0) {
-    reason = 'no_regression_test';
+    reason = addedTestFiles.length > 0 ? 'new_test_files_only' : 'no_regression_test';
   } else if (!baseRef) {
     reason = 'base_ref_missing';
   }
@@ -62,6 +78,7 @@ export function planRegressionProof(input: {
   return {
     required: testFiles.length > 0,
     testFiles,
+    addedTestFiles,
     command,
     baseRef,
     reason,
@@ -99,7 +116,10 @@ export function decideRegressionProof(input: {
     return {
       verdict: 'no_regression_test',
       ok: false,
-      reason: 'the patch adds or changes no test file',
+      reason:
+        plan.addedTestFiles.length > 0
+          ? 'the patch adds new test files; a new test has no pre-patch version'
+          : 'the patch adds or changes no test file',
     };
   }
   if (!plan.baseRef) {

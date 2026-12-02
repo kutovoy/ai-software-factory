@@ -1246,8 +1246,9 @@ export async function recordReviewExplainer(args: {
 /**
  * Pre-patch proof status for a work item (change `harden-verification-and-review`).
  *
- * The forge records `regression.required` when the patch changes a test file. This activity
- * reports whether an `regression.evaluated` event with `ok: true` exists. The verify stage
+ * The forge records `regression.required` when the patch modifies a test file (an added test has
+ * no pre-patch version and does not require proof). This activity reports whether a
+ * `regression.evaluated` event with `ok: true` exists. The verify stage
  * uses it to stop a gate when the proof is missing; it never invents a result.
  */
 export async function regressionStatusActivity(args: {

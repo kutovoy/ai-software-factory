@@ -25,7 +25,7 @@ import {
 } from '@factory/core';
 import { loadConfig } from '../config';
 import { getSql } from '../db';
-import { applyPatch, PatchError } from './patch';
+import { applyPatch, classifyChangedFiles, PatchError } from './patch';
 import { planRegressionProof } from '@factory/evals';
 
 /**
@@ -277,7 +277,7 @@ export async function forgeOpenPullRequest(
     // patch changes a test file, the verify gate must carry evidence that the test fails on
     // the pre-patch tree. The plan is recorded here; the verify stage enforces it.
     const regressionPlan = planRegressionProof({
-      changedFiles: files.map((change) => ({ path: change.path, status: 'modified' })),
+      changedFiles: classifyChangedFiles(base.files, files),
       baseRef: args.base ?? null,
     });
     if (regressionPlan.required) {
@@ -288,6 +288,7 @@ export async function forgeOpenPullRequest(
         actor: 'forge',
         payload: {
           testFiles: regressionPlan.testFiles,
+          addedTestFiles: regressionPlan.addedTestFiles,
           command: regressionPlan.command,
           baseRef: regressionPlan.baseRef,
         },

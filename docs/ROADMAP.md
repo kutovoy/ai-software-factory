@@ -3,7 +3,13 @@
 Long-running platform project, phased. Each phase ends with a demoable artifact and an OpenSpec change
 that is validated + archived. Phases 1–3 are solo-on-Mac; phase 6 opens the cloud/multi-tenant path.
 
-## Next important task — Vercel Board integration (2026-12-01)
+## Vercel Board integration — implemented (2026-12-02)
+
+**Status:** merged to `main` as `add-vercel-board-integration` (migration 026,
+core board module + HTTP client + projector, API routes, console settings form and threads table, unit tests,
+Playwright `board.spec.ts`, `docs/BOARD-WATCHER.md`). The board is a collaboration surface and intake source;
+the factory remains the source of truth for definitions and evidence. The section below is the original scope,
+kept for the record.
 
 **Target:** [`vercel/board`](https://github.com/vercel/board) — a message board for people and coding agents
 (channels, threads, tasks, watchers, and Slack/GitHub/Linear sync). The integration makes the board the
@@ -51,19 +57,55 @@ gate, and the merge/experiment evidence is visible in the same thread.
 
 ## Recommended next sequence (2026-12-02)
 
-After merging the Keycloak/Flipt/PR-evidence work into `main`, the highest-value order is:
+The Keycloak/Flipt/PR-evidence work and the Vercel Board integration are on `main`. The highest-value order is
+now:
 
-1. **Vercel Board integration** (above) — it is the missing collaboration layer and an intake source; it uses the
-   existing work items, gates, attestation and merge queue instead of adding a second product.
-2. **PR verification backlog** (below) — close the remaining review gaps in this order: cross-repo impact +
+1. **Ontology foundation** (`add-factory-ontology`, below) — the next important task. ONT-1..ONT-4 in one
+   change: `ontology.yaml`, a canonical vocabulary, a metric registry and a typed action registry. It is the
+   cheapest way to make scorer/benchmark comparisons honest and to refuse undeclared agent actions.
+2. **Ontology traceability + failure taxonomy** — ONT-7 and ONT-8, because they feed the review packet and the
+   compounding loop directly (criterion → test → commit → PR; failure → lesson → context pack).
+3. **PR verification backlog** (below) — close the remaining review gaps in this order: cross-repo impact +
    contract tests, cross-PR collisions, review convergence (3-round cap + finding dedupe), ephemeral E2E for UI
    changes, mutation testing on changed lines, post-deploy observation + auto-rollback, scheduled maintenance,
    per-directory `REVIEW.md`, blast-radius scoring, secret scan on push and the explicit “dim, not dark” UI.
-3. **Platform follow-ups** — runner metric retention + rollups (raw 1-minute for 7 days, 5-minute for 30),
+4. **Platform follow-ups** — runner metric retention + rollups (raw 1-minute for 7 days, 5-minute for 30),
    launchd/Windows service wrappers, and the forge proxy websocket E2E.
-4. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and Keycloak group→org mappings.
-5. **Live forge/runner gaps** — live GitHub PAT path, Windows native live verification, mTLS issuance/rotation
+5. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and Keycloak group→org mappings.
+6. **Live forge/runner gaps** — live GitHub PAT path, Windows native live verification, mTLS issuance/rotation
    and macOS Tart.
+
+## Ontology workstream (2026-12-02)
+
+A reviewed video (["Is Ontology the AI Breakthrough That Actually Threatens Jobs"](https://www.youtube.com/watch?v=upVkmKSH2Ds))
+argues that the missing layer in agentic AI is a shared model of what exists, what it means, how it connects
+and what can happen (including permissions). The full transcript, slide table and caveats are in
+`research/ontology-video-notes.md`; the grounded todo/breakdown is `docs/ONTOLOGY-IDEAS.md`.
+
+The implementable subset for this repo is a small, git-versioned, CI-validated ontology of the factory's own
+entities, relations, actions and metrics — YAML/JSON + Zod + Postgres JSONB, not a W3C triple store:
+
+| ID | Idea | Priority | Why |
+|---|---|---|---|
+| ONT-1 | `ontology.yaml` beside `factory.yaml` | P0 | One schema for entities/relations/actions/metrics; diffable in PRs |
+| ONT-2 | Canonical vocabulary + adapter alias map | P0 | Harness portability; kills event-name drift |
+| ONT-3 | Metric semantics registry | P0 | Comparable scores/benchmarks; no "tests pass" ambiguity |
+| ONT-4 | Typed action registry + per-agent permissions | P0 | Refuse undeclared actions; pre-flight safety |
+| ONT-5 | Event log → ontology projection/query | P1 | Query run state instead of grepping JSONL |
+| ONT-6 | Code ontology / semantic code graph | P1 | Blast radius, affected tests, smaller context packs |
+| ONT-7 | Requirement→spec→change→task→commit→PR traceability | P1 | Acceptance criteria bound to evidence |
+| ONT-8 | Failure/lesson taxonomy linked to evidence | P1 | Compounding lessons; fewer repeated slop patterns |
+| ONT-9 | Ontology-aware gates + pre-flight resolution | P1 | Role-based approval; resolve irreversible actions |
+| ONT-10 | GraphRAG over specs/ADRs/change history | P2 | Better triage/spec retrieval (read-only experiment) |
+| ONT-11 | Authority + provenance declarations | P2 | Git stays source of truth; provenance chain explicit |
+| ONT-12 | Ontology-driven context picker | P2 | "Lights on" UX; bounded context before a run |
+
+**Recommended first slice:** `add-factory-ontology` — ONT-1 + ONT-2 + ONT-3 + ONT-4 in one change, because
+they share the schema and validation path. Exit: a factory without the ontology validates unchanged; a
+dangling relation, undeclared metric or undeclared action fails `factory validate`; an adapter fixture produces
+the same canonical events; a run cannot perform an undeclared action; the ontology round-trips through export.
+**Do not** start with a Palantir-style operational ontology, an OWL/RDF triple store or GraphRAG-by-default:
+the video gives no maintenance story and no benchmark evidence at our scale.
 
 ## Phase 0 — Research & foundation ✅ (2026-10-28)
 - OpenSpec initialized, `AGENTS.md`, brief, glossary, ADRs, research corpus.

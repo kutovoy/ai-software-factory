@@ -255,6 +255,13 @@ services:
       # development value; rotate it before exposing the API.
       EXPERIMENT_INGEST_TOKEN: ${EXPERIMENT_INGEST_TOKEN:-factory-experiment-ingest-token}
       EXPERIMENT_HASH_SALT: ${EXPERIMENT_HASH_SALT:-factory-experiment}
+      # Vercel Board integration (change `add-vercel-board-integration`). Secret *names*;
+      # values are resolved at run time. `BOARD_OIDC_TOKEN` is a Vercel OIDC token whose
+      # audience equals the board mount URL; `BOARD_WEBHOOK_SECRET` signs watcher events.
+      BOARD_OIDC_TOKEN: ${BOARD_OIDC_TOKEN:-}
+      BOARD_WEBHOOK_SECRET: ${BOARD_WEBHOOK_SECRET:-board-webhook-dev-secret}
+      BOARD_PROJECTION_ENABLED: ${BOARD_PROJECTION_ENABLED:-1}
+      BOARD_PROJECTION_INTERVAL_MS: ${BOARD_PROJECTION_INTERVAL_MS:-15000}
       # Single identity provider (spec `console-auth` › OIDC sign-in, ADR-058).
       # Discovery/JWKS are reached by service name; the issuer is the browser-facing URL.
       OIDC_ENABLED: ${OIDC_ENABLED:-1}
@@ -467,6 +474,12 @@ services:
       FLIPT_ENVIRONMENT: ${FLIPT_ENVIRONMENT:-production}
       FLIPT_PUBLIC_URL: ${FLIPT_PUBLIC_URL:-http://localhost:3102}
       EXPERIMENT_HASH_SALT: ${EXPERIMENT_HASH_SALT:-factory-experiment}
+      # Vercel Board projection: the worker replies in each work item's thread. Secret names
+      # are resolved from this environment; the token's audience equals the board URL.
+      BOARD_OIDC_TOKEN: ${BOARD_OIDC_TOKEN:-}
+      BOARD_WEBHOOK_SECRET: ${BOARD_WEBHOOK_SECRET:-board-webhook-dev-secret}
+      BOARD_PROJECTION_ENABLED: ${BOARD_PROJECTION_ENABLED:-1}
+      BOARD_PROJECTION_INTERVAL_MS: ${BOARD_PROJECTION_INTERVAL_MS:-15000}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-http://127.0.0.1:8080/internal/stub-model/v1}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-sk-provider-secret}
       RUNNER_BACKEND: ${RUNNER_BACKEND:-docker}

@@ -31,6 +31,7 @@ export const WORK_ITEM_SOURCES = [
   'jira',
   'api',
   'mission',
+  'board',
 ] as const;
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[number];
 

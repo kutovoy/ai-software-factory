@@ -1,0 +1,1236 @@
+{
+  "mode": "console",
+  "factoryId": "fac_01M8V91TWDVKGQ8399ZM7EFV1V",
+  "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+  "startedAt": "2026-12-02T11:43:19.065Z",
+  "terminalAt": "2026-12-02T12:57:51.410Z",
+  "durationMs": 4472352,
+  "terminal": {
+    "status": "escalated",
+    "stage": "implement",
+    "prUrl": "http://localhost:3000/extras/forgejo/acme/url-shortener/pulls/2",
+    "prNumber": 2,
+    "error": null,
+    "summary": null
+  },
+  "gates": [
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "triage",
+      "attempt": 1,
+      "gate": "human",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-triage-1",
+      "decision": "approve",
+      "actor": "ab-console",
+      "reason": "A/B console approval",
+      "feedback": null,
+      "verdict": null,
+      "automatic": false,
+      "requestedAt": "2026-12-02T11:45:02.576Z",
+      "slaAt": "2026-12-03T11:45:02.569Z",
+      "decidedAt": "2026-12-02T11:45:04.448Z"
+    },
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "spec",
+      "attempt": 1,
+      "gate": "human",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-spec-1",
+      "decision": "approve",
+      "actor": "ab-console",
+      "reason": "A/B console approval",
+      "feedback": null,
+      "verdict": null,
+      "automatic": false,
+      "requestedAt": "2026-12-02T11:49:15.185Z",
+      "slaAt": "2026-12-03T11:49:15.177Z",
+      "decidedAt": "2026-12-02T11:49:19.591Z"
+    },
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "implement",
+      "attempt": 1,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-implement-1",
+      "decision": "approve",
+      "actor": "implement",
+      "reason": "agent verdict: approve",
+      "feedback": null,
+      "verdict": {
+        "source": "structured",
+        "summary": "The URL shortener is implemented inside site/ with node:http only, all required routes and error shapes, deterministic idempotent codes, and a passing 7-test suite verified via npm test.",
+        "decision": "approve",
+        "findings": []
+      },
+      "automatic": true,
+      "requestedAt": "2026-12-02T11:54:02.633Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T11:54:02.643Z"
+    },
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "review",
+      "attempt": 1,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-review-1-gate",
+      "decision": "request_changes",
+      "actor": "review",
+      "reason": "slop budget exceeded",
+      "feedback": "slop budget exceeded: 522 diff lines > 500",
+      "verdict": null,
+      "automatic": true,
+      "requestedAt": "2026-12-02T12:04:24.165Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T12:04:24.176Z"
+    },
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "implement",
+      "attempt": 2,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-implement-2",
+      "decision": "approve",
+      "actor": "implement",
+      "reason": "agent verdict: approve",
+      "feedback": null,
+      "verdict": {
+        "source": "structured",
+        "summary": "The URL shortener is implemented inside site/ with all required endpoints, deterministic idempotent codes, required validation and error shapes, and passing tests. Build/typecheck could not be run locally because dependencies were not installed per instructions.",
+        "decision": "approve",
+        "findings": [
+          "npm run build was not executed locally: TypeScript is not installed and npm install was prohibited; code was reviewed for strict type correctness and runs under Node type stripping."
+        ]
+      },
+      "automatic": true,
+      "requestedAt": "2026-12-02T12:10:44.199Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T12:10:44.204Z"
+    },
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "review",
+      "attempt": 2,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-review-2-gate",
+      "decision": "request_changes",
+      "actor": "review",
+      "reason": "slop budget exceeded",
+      "feedback": "slop budget exceeded: 503 diff lines > 500",
+      "verdict": null,
+      "automatic": true,
+      "requestedAt": "2026-12-02T12:28:29.570Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T12:28:29.575Z"
+    },
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "implement",
+      "attempt": 3,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-implement-3",
+      "decision": "approve",
+      "actor": "implement",
+      "reason": "agent verdict: approve",
+      "feedback": null,
+      "verdict": {
+        "source": "structured",
+        "summary": "Dependency-free TypeScript URL shortener implemented in site/ with deterministic idempotent codes, all required routes and error shapes, six passing node:test cases, and README run/test instructions. Typecheck was not executed because dependencies were intentionally not installed.",
+        "decision": "approve",
+        "findings": []
+      },
+      "automatic": true,
+      "requestedAt": "2026-12-02T12:31:51.175Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T12:31:51.185Z"
+    },
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "review",
+      "attempt": 3,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-review-3-gate",
+      "decision": "request_changes",
+      "actor": "review",
+      "reason": "slop budget exceeded",
+      "feedback": "slop budget exceeded: 507 diff lines > 500",
+      "verdict": null,
+      "automatic": true,
+      "requestedAt": "2026-12-02T12:44:40.750Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T12:44:40.754Z"
+    },
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "implement",
+      "attempt": 4,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-implement-4",
+      "decision": "approve",
+      "actor": "implement",
+      "reason": "agent verdict: approve",
+      "feedback": null,
+      "verdict": {
+        "source": "structured",
+        "summary": "The URL shortener microservice is implemented in site/ with dependency-free node:http handlers, deterministic idempotent short codes, all required routes/status codes, comprehensive tests, and run/test documentation. All 7 tests pass.",
+        "decision": "approve",
+        "findings": [
+          "Build script is declared as required but not executed because TypeScript/@types/node are not installed and npm install was explicitly prohibited; tests run via Node's built-in TypeScript stripping."
+        ]
+      },
+      "automatic": true,
+      "requestedAt": "2026-12-02T12:48:17.724Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T12:48:17.731Z"
+    },
+    {
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "stage": "review",
+      "attempt": 4,
+      "gate": "agent",
+      "workflowId": "stage-wi_01M8V91X0WYSC1JWPR6YR1NDKS-review-4-gate",
+      "decision": "request_changes",
+      "actor": "review",
+      "reason": "slop budget exceeded",
+      "feedback": "slop budget exceeded: 505 diff lines > 500",
+      "verdict": null,
+      "automatic": true,
+      "requestedAt": "2026-12-02T12:57:50.147Z",
+      "slaAt": null,
+      "decidedAt": "2026-12-02T12:57:50.151Z"
+    }
+  ],
+  "gateDecisionMode": [
+    "triage:console-api",
+    "spec:console-api"
+  ],
+  "events": [
+    {
+      "type": "work_item.created",
+      "stage": "triage",
+      "actor": "manual",
+      "at": "2026-12-02T11:43:19.382Z"
+    },
+    {
+      "type": "context.pack",
+      "stage": "triage",
+      "actor": "api",
+      "at": "2026-12-02T11:43:19.384Z"
+    },
+    {
+      "type": "judgement.call",
+      "stage": "triage",
+      "actor": "deterministic",
+      "at": "2026-12-02T11:43:19.402Z"
+    },
+    {
+      "type": "experiment.flag_created",
+      "stage": null,
+      "actor": "foreman",
+      "at": "2026-12-02T11:43:19.435Z"
+    },
+    {
+      "type": "experiment.flag_evaluated",
+      "stage": null,
+      "actor": "foreman",
+      "at": "2026-12-02T11:43:19.436Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "triage",
+      "actor": "foreman",
+      "at": "2026-12-02T11:43:19.454Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "triage",
+      "actor": "foreman",
+      "at": "2026-12-02T11:45:02.576Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "triage",
+      "actor": "ab-console",
+      "at": "2026-12-02T11:45:04.448Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "spec",
+      "actor": "foreman",
+      "at": "2026-12-02T11:45:04.501Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "spec",
+      "actor": "foreman",
+      "at": "2026-12-02T11:45:04.505Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "spec",
+      "actor": "foreman",
+      "at": "2026-12-02T11:49:15.185Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "spec",
+      "actor": "ab-console",
+      "at": "2026-12-02T11:49:19.591Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T11:49:19.634Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T11:49:19.639Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T11:54:02.633Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "implement",
+      "actor": "implement",
+      "at": "2026-12-02T11:54:02.643Z"
+    },
+    {
+      "type": "regression.required",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T11:54:02.849Z"
+    },
+    {
+      "type": "dependency.changed",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T11:54:02.855Z"
+    },
+    {
+      "type": "guard.checked",
+      "stage": null,
+      "actor": "guard",
+      "at": "2026-12-02T11:54:02.856Z"
+    },
+    {
+      "type": "pr.commit",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T11:54:03.948Z"
+    },
+    {
+      "type": "pr.opened",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T11:54:03.954Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T11:54:03.974Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T11:54:03.979Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-1",
+      "at": "2026-12-02T12:00:01.952Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-2",
+      "at": "2026-12-02T12:04:24.120Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "judge",
+      "at": "2026-12-02T12:04:24.132Z"
+    },
+    {
+      "type": "slop.measured",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:04:24.154Z"
+    },
+    {
+      "type": "slop.budget_exceeded",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:04:24.155Z"
+    },
+    {
+      "type": "review.packet",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:04:24.156Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:04:24.165Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "review",
+      "actor": "review",
+      "at": "2026-12-02T12:04:24.176Z"
+    },
+    {
+      "type": "loop.requested_changes",
+      "stage": "review",
+      "actor": "review",
+      "at": "2026-12-02T12:04:24.246Z"
+    },
+    {
+      "type": "lesson.proposed",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:04:24.347Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:04:24.456Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:04:24.767Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:10:44.199Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "implement",
+      "actor": "implement",
+      "at": "2026-12-02T12:10:44.204Z"
+    },
+    {
+      "type": "regression.required",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T12:10:44.289Z"
+    },
+    {
+      "type": "dependency.changed",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T12:10:44.294Z"
+    },
+    {
+      "type": "guard.checked",
+      "stage": null,
+      "actor": "guard",
+      "at": "2026-12-02T12:10:44.294Z"
+    },
+    {
+      "type": "pr.commit",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T12:10:45.539Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:10:45.561Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:10:45.565Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-1",
+      "at": "2026-12-02T12:15:36.382Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-2",
+      "at": "2026-12-02T12:28:29.529Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "judge",
+      "at": "2026-12-02T12:28:29.542Z"
+    },
+    {
+      "type": "slop.measured",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:28:29.564Z"
+    },
+    {
+      "type": "slop.budget_exceeded",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:28:29.565Z"
+    },
+    {
+      "type": "review.packet",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:28:29.565Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:28:29.570Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "review",
+      "actor": "review",
+      "at": "2026-12-02T12:28:29.575Z"
+    },
+    {
+      "type": "loop.requested_changes",
+      "stage": "review",
+      "actor": "review",
+      "at": "2026-12-02T12:28:29.661Z"
+    },
+    {
+      "type": "lesson.proposed",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:28:29.765Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:28:29.864Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:28:30.172Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:31:51.175Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "implement",
+      "actor": "implement",
+      "at": "2026-12-02T12:31:51.185Z"
+    },
+    {
+      "type": "regression.required",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T12:31:51.302Z"
+    },
+    {
+      "type": "dependency.changed",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T12:31:51.308Z"
+    },
+    {
+      "type": "guard.checked",
+      "stage": null,
+      "actor": "guard",
+      "at": "2026-12-02T12:31:51.308Z"
+    },
+    {
+      "type": "pr.commit",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T12:31:52.376Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:31:52.400Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:31:52.404Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-2",
+      "at": "2026-12-02T12:42:06.656Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-1",
+      "at": "2026-12-02T12:44:40.711Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "judge",
+      "at": "2026-12-02T12:44:40.722Z"
+    },
+    {
+      "type": "slop.measured",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:44:40.744Z"
+    },
+    {
+      "type": "slop.budget_exceeded",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:44:40.744Z"
+    },
+    {
+      "type": "review.packet",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:44:40.745Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:44:40.750Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "review",
+      "actor": "review",
+      "at": "2026-12-02T12:44:40.754Z"
+    },
+    {
+      "type": "loop.requested_changes",
+      "stage": "review",
+      "actor": "review",
+      "at": "2026-12-02T12:44:40.847Z"
+    },
+    {
+      "type": "lesson.proposed",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:44:40.946Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:44:41.048Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:44:41.367Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:48:17.724Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "implement",
+      "actor": "implement",
+      "at": "2026-12-02T12:48:17.731Z"
+    },
+    {
+      "type": "regression.required",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T12:48:17.830Z"
+    },
+    {
+      "type": "dependency.changed",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T12:48:17.836Z"
+    },
+    {
+      "type": "guard.checked",
+      "stage": null,
+      "actor": "guard",
+      "at": "2026-12-02T12:48:17.836Z"
+    },
+    {
+      "type": "pr.commit",
+      "stage": "implement",
+      "actor": "forge",
+      "at": "2026-12-02T12:48:18.938Z"
+    },
+    {
+      "type": "dispatch.requested",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:48:18.960Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:48:18.964Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-2",
+      "at": "2026-12-02T12:54:55.505Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "reviewer-1",
+      "at": "2026-12-02T12:57:50.106Z"
+    },
+    {
+      "type": "review.verdict",
+      "stage": "review",
+      "actor": "judge",
+      "at": "2026-12-02T12:57:50.120Z"
+    },
+    {
+      "type": "slop.measured",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:57:50.141Z"
+    },
+    {
+      "type": "slop.budget_exceeded",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:57:50.141Z"
+    },
+    {
+      "type": "review.packet",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:57:50.142Z"
+    },
+    {
+      "type": "gate.requested",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:57:50.147Z"
+    },
+    {
+      "type": "gate.decided",
+      "stage": "review",
+      "actor": "review",
+      "at": "2026-12-02T12:57:50.151Z"
+    },
+    {
+      "type": "loop.requested_changes",
+      "stage": "review",
+      "actor": "review",
+      "at": "2026-12-02T12:57:50.239Z"
+    },
+    {
+      "type": "lesson.proposed",
+      "stage": "review",
+      "actor": "foreman",
+      "at": "2026-12-02T12:57:50.339Z"
+    },
+    {
+      "type": "stage.changed",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:57:50.439Z"
+    },
+    {
+      "type": "loop.escalated",
+      "stage": "review",
+      "actor": null,
+      "at": "2026-12-02T12:57:50.539Z"
+    },
+    {
+      "type": "work_item.status",
+      "stage": "implement",
+      "actor": "foreman",
+      "at": "2026-12-02T12:57:50.642Z"
+    }
+  ],
+  "reviewPacket": {
+    "intent": "Build a tested URL shortener microservice",
+    "attempt": 4,
+    "planRef": null,
+    "riskTier": "medium",
+    "decisions": [
+      {
+        "at": "2026-12-02T12:57:50.120Z",
+        "ref": "review:review:committee",
+        "actor": "judge",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T12:57:50.106Z",
+        "ref": "review:review:reviewer-1",
+        "actor": "reviewer-1",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T12:54:55.505Z",
+        "ref": "review:review:reviewer-2",
+        "actor": "reviewer-2",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T12:48:17.731Z",
+        "ref": "gate:implement:4",
+        "actor": "implement",
+        "reason": "agent verdict: approve",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T12:44:40.754Z",
+        "ref": "gate:review:3",
+        "actor": "review",
+        "reason": "slop budget exceeded",
+        "decision": "request_changes"
+      },
+      {
+        "at": "2026-12-02T12:44:40.722Z",
+        "ref": "review:review:committee",
+        "actor": "judge",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T12:44:40.711Z",
+        "ref": "review:review:reviewer-1",
+        "actor": "reviewer-1",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T12:42:06.656Z",
+        "ref": "review:review:reviewer-2",
+        "actor": "reviewer-2",
+        "reason": "",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T12:31:51.185Z",
+        "ref": "gate:implement:3",
+        "actor": "implement",
+        "reason": "agent verdict: approve",
+        "decision": "approve"
+      },
+      {
+        "at": "2026-12-02T12:28:29.575Z",
+        "ref": "gate:review:2",
+        "actor": "review",
+        "reason": "slop budget exceeded",
+        "decision": "request_changes"
+      }
+    ],
+    "diffStats": {
+      "additions": 505,
+      "deletions": 0
+    },
+    "readFirst": [
+      {
+        "why": "largest change",
+        "path": "site/src/server.ts"
+      },
+      {
+        "why": "largest change",
+        "path": "site/test/server.test.ts"
+      },
+      {
+        "why": "largest change",
+        "path": "site/README.md"
+      },
+      {
+        "why": "largest change",
+        "path": "site/package.json"
+      },
+      {
+        "why": "largest change",
+        "path": "site/src/index.ts"
+      }
+    ],
+    "standards": {
+      "status": "pass",
+      "schemaChanges": 0,
+      "maxSchemaChanges": 3,
+      "publicApiChanges": 0,
+      "maxPublicApiChanges": 5
+    },
+    "assertions": [],
+    "slopActual": {
+      "additions": 505,
+      "deletions": 0,
+      "diffLines": 505,
+      "changedFiles": 6,
+      "complexityDelta": null,
+      "newDependencies": 2,
+      "duplicationDeltaPercent": null
+    },
+    "slopBudget": {
+      "maxDiffLines": 500,
+      "maxChangedFiles": 15,
+      "maxComplexityDelta": 10,
+      "maxNewDependencies": 10,
+      "maxDuplicationDeltaPercent": 1
+    },
+    "slopStatus": "exceeded",
+    "attestation": null,
+    "blastRadius": {
+      "paths": [
+        "site/README.md",
+        "site/package.json",
+        "site/src/index.ts",
+        "site/src/server.ts",
+        "site/test/server.test.ts",
+        "site/tsconfig.json"
+      ],
+      "highRiskPaths": [],
+      "schemaChanges": 0,
+      "publicApiChanges": 0
+    },
+    "changedFiles": 6,
+    "dependencies": {
+      "added": [
+        {
+          "file": "site/package.json",
+          "name": "@types/node",
+          "section": "devDependencies",
+          "version": "^22.0.0"
+        },
+        {
+          "file": "site/package.json",
+          "name": "typescript",
+          "section": "devDependencies",
+          "version": "^5.7.2"
+        }
+      ],
+      "status": "pass",
+      "removed": [],
+      "evaluation": {
+        "added": [
+          {
+            "file": "site/package.json",
+            "name": "@types/node",
+            "section": "devDependencies",
+            "version": "^22.0.0"
+          },
+          {
+            "file": "site/package.json",
+            "name": "typescript",
+            "section": "devDependencies",
+            "version": "^5.7.2"
+          }
+        ],
+        "status": "pass",
+        "removed": [],
+        "violations": [],
+        "missingEvidence": []
+      }
+    },
+    "comprehension": {
+      "filesWithoutTests": 5,
+      "modulesWithoutOwner": 0,
+      "estimatedReadMinutes": 3
+    },
+    "openQuestions": [],
+    "reviewerRoles": [
+      "correctness"
+    ],
+    "contextPackRef": "url-shortener@807b59b130026aa577a6e9eab6be5edd92af71c6#context-pack",
+    "proofArtifacts": [
+      {
+        "hash": "5aaa25b9a5788644dea152f3d905cdb58f847189587d16015333079513113e34",
+        "kind": "file",
+        "path": "events.jsonl",
+        "label": "events.jsonl",
+        "commit": "807b59b130026aa577a6e9eab6be5edd92af71c6"
+      },
+      {
+        "hash": "b447c211f9dda2d965deaea110503561d3267c9e33871a11b9ef578581b890fa",
+        "kind": "file",
+        "path": "patch.diff",
+        "label": "patch.diff",
+        "commit": "807b59b130026aa577a6e9eab6be5edd92af71c6"
+      }
+    ],
+    "testChangeReview": {
+      "owner": null,
+      "reason": "no_test_changes",
+      "status": "not_required",
+      "required": false,
+      "testFiles": [],
+      "deletedAssertions": 0
+    },
+    "reviewerChecklist": [
+      "Intent matches the approved plan and the vertical slice.",
+      "The diff stays inside the intended scope; no unrelated files changed.",
+      "Every required assertion passed with concrete evidence.",
+      "No architecture boundary, dependency-cycle or public-API regression.",
+      "No new duplication, dead code or unjustified dependency.",
+      "Open questions are answered or explicitly accepted by the reviewer."
+    ],
+    "acceptanceCriteria": [],
+    "architectureImpact": []
+  },
+  "validation": {
+    "contract": {
+      "version": "v1alpha1",
+      "workItemId": "wi_01M8V91X0WYSC1JWPR6YR1NDKS",
+      "factory": "url-shortener",
+      "definitionCommit": "807b59b130026aa577a6e9eab6be5edd92af71c6",
+      "createdAt": "2026-12-02T11:43:19.357Z",
+      "enforce": false,
+      "checks": [
+        {
+          "id": "typecheck",
+          "title": "Typecheck",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run typecheck",
+          "expected": "exit code 0"
+        },
+        {
+          "id": "lint",
+          "title": "Lint",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run lint",
+          "expected": "exit code 0"
+        },
+        {
+          "id": "test",
+          "title": "Unit and component tests",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run test",
+          "expected": "exit code 0"
+        },
+        {
+          "id": "e2e",
+          "title": "End-to-end tests",
+          "tier": "e2e",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run e2e",
+          "expected": "exit code 0"
+        },
+        {
+          "id": "manual-acceptance",
+          "title": "Manual acceptance: Build a tested URL shortener microservice",
+          "tier": "manual",
+          "required": true,
+          "evidence": "manual",
+          "expected": "a reviewer confirms the acceptance criterion"
+        }
+      ],
+      "acceptanceCriteria": [],
+      "risks": [],
+      "source": "inferred"
+    },
+    "checks": [
+      {
+        "check": {
+          "id": "typecheck",
+          "title": "Typecheck",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run typecheck",
+          "expected": "exit code 0"
+        },
+        "status": "missing",
+        "source": null
+      },
+      {
+        "check": {
+          "id": "lint",
+          "title": "Lint",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run lint",
+          "expected": "exit code 0"
+        },
+        "status": "missing",
+        "source": null
+      },
+      {
+        "check": {
+          "id": "test",
+          "title": "Unit and component tests",
+          "tier": "unit",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run test",
+          "expected": "exit code 0"
+        },
+        "status": "missing",
+        "source": null
+      },
+      {
+        "check": {
+          "id": "e2e",
+          "title": "End-to-end tests",
+          "tier": "e2e",
+          "required": true,
+          "evidence": "command",
+          "command": "bun run e2e",
+          "expected": "exit code 0"
+        },
+        "status": "missing",
+        "source": null
+      },
+      {
+        "check": {
+          "id": "manual-acceptance",
+          "title": "Manual acceptance: Build a tested URL shortener microservice",
+          "tier": "manual",
+          "required": true,
+          "evidence": "manual",
+          "expected": "a reviewer confirms the acceptance criterion"
+        },
+        "status": "missing",
+        "source": null
+      }
+    ],
+    "complete": false,
+    "missing": [
+      "typecheck",
+      "lint",
+      "test",
+      "e2e",
+      "manual-acceptance"
+    ]
+  },
+  "boardThread": null,
+  "runs": [
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_review_4_r1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_review_4_r2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_implement_4",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_review_3_r1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_review_3_r2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_implement_3",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_review_2_r1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_review_2_r2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_implement_2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_review_1_r2",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_review_1_r1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_implement_1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_spec_1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    },
+    {
+      "id": "run_01M8V91X0WYSC1JWPR6YR1NDKS_triage_1",
+      "status": "ok",
+      "stage": null,
+      "durationMs": null
+    }
+  ],
+  "prDiff": {
+    "files": 7,
+    "additions": 506,
+    "deletions": 0,
+    "diffLines": 506
+  }
+}
