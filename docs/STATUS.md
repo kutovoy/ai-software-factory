@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 ## Next important task
 
@@ -2058,3 +2058,14 @@ against the rebuilt compose stack; Playwright ran 67 tests with 66 passing and o
 passed on the retry, including the merge-queue flow with the attestation hook. The full backlog (items 5–15) is
 recorded in `docs/ROADMAP.md` under "PR verification backlog". The Vercel Board integration is recorded as the
 next important task in `docs/ROADMAP.md` and at the top of this document; it is not implemented.
+
+### Flipt SSO entry point (2026-12-02)
+
+The External toolkit **Flipt** link now goes through `/extras/flipt/login`, a console route that asks Flipt for
+its Keycloak authorize URL, forwards Flipt's short-lived state cookie to the browser, and redirects straight to
+Keycloak. With a Keycloak session the browser lands on the Flipt dashboard without the intermediate Flipt login
+page; without one, Keycloak asks once. The login page now states that the local break-glass password does not
+create a Keycloak session and that Flipt uses the Keycloak session. Compose adds `FLIPT_INTERNAL_URL`
+(`http://flipt:8080`) for the server-side authorize lookup; `FLIPT_PUBLIC_URL` remains the browser origin.
+Verified live: the route returns a 307 to Keycloak with the forwarded `flipt_client_state` cookie, and a browser
+with a Keycloak session lands on the Flipt dashboard; the definition, auth, nav and help Playwright specs pass.

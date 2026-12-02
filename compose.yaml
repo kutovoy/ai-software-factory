@@ -420,6 +420,8 @@ services:
       # `FLIPT_ENABLED=0` hides the External toolkit entry.
       FLIPT_ENABLED: ${FLIPT_ENABLED:-1}
       FLIPT_PUBLIC_URL: ${FLIPT_PUBLIC_URL:-http://localhost:3102}
+      # Server-side Flipt origin for the console's OIDC redirect helper.
+      FLIPT_INTERNAL_URL: ${FLIPT_INTERNAL_URL:-http://flipt:8080}
       # Console auth (change `add-console-auth`): the console redirects unauthenticated
       # visitors to /login and forwards the `factory_session` cookie. LOCAL DEV ONLY —
       # the bootstrap credentials live in the api service above.

@@ -88,7 +88,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
    * console links to its published front-end instead of proxying it.
    */
   const fliptEnabled = (process.env.FLIPT_ENABLED ?? '1') !== '0';
-  const fliptUrl = process.env.FLIPT_PUBLIC_URL ?? 'http://localhost:3102';
+  // The menu entry starts Flipt's OIDC flow through a console redirect, so a browser with a
+  // Keycloak session lands on the dashboard without the intermediate Flipt login page.
+  const fliptUrl = '/extras/flipt/login';
 
   return (
     <html lang="en">

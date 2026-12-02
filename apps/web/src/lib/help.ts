@@ -860,7 +860,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
       {
         kind: 'prose',
         text:
-          'Flipt runs next to the forge as a self-hosted compose service (one binary with SQLite). It cannot be served under the console subpath, so the **External toolkit** group opens it in a new tab at `FLIPT_PUBLIC_URL` (default `http://localhost:3102`). Sign-in is Keycloak OIDC: the same session that signs into the console signs into Flipt, with no second password. Set `FLIPT_ENABLED=0` to hide the menu entry; the events already recorded on a work item stay readable.',
+          'Flipt runs next to the forge as a self-hosted compose service (one binary with SQLite). It cannot be served under the console subpath, so the **External toolkit** group opens it at `FLIPT_PUBLIC_URL` (default `http://localhost:3102`) through a small console redirect (`/extras/flipt/login`) that starts the Keycloak OIDC flow. A browser with a Keycloak session lands on the dashboard without a second password. If you signed into the console with the local break-glass password, Keycloak asks for a sign-in once; use **Sign in with Keycloak** at the console for passwordless Flipt access. Set `FLIPT_ENABLED=0` to hide the menu entry; the events already recorded on a work item stay readable.',
       },
       {
         kind: 'list',

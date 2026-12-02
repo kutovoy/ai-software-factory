@@ -106,6 +106,10 @@ export function LoginForm() {
             or use a local password
             <span className="h-px flex-1 bg-slate-200" />
           </div>
+          <p data-testid="login-oidc-note" className="text-xs text-slate-500">
+            Flipt uses your Keycloak session. The local password is break-glass and does not
+            create one; sign in with Keycloak for passwordless external tools.
+          </p>
         </div>
       ) : null}
 

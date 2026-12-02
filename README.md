@@ -39,6 +39,11 @@ This project is that factory, built to be **self-hosted, inspectable and yours**
 
 Short, dated highlights of user-visible changes. Full detail lives in `docs/STATUS.md`.
 
+- **2026-12-02 — Flipt SSO entry point.** The External toolkit **Flipt** link now starts the Keycloak OIDC flow
+  directly through `/extras/flipt/login`, so a browser with a Keycloak session lands on the Flipt dashboard
+  without the intermediate Flipt login page. A console session created with the local break-glass password does
+  not create a Keycloak session; the login page now says so, and signing in with Keycloak gives passwordless
+  Flipt access.
 - **2026-11-29 — PR evidence gates.** Four merge-gate gaps closed: (1) a patch that deletes or rewrites an
   existing assertion/test records `test.change_review` and cannot auto-approve without a human approval or a
   bounded waiver; (2) `quality.dependencies` checks added packages against an allowlist/denylist, minimum age,

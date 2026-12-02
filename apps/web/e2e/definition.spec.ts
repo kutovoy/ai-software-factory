@@ -155,6 +155,6 @@ test('the External toolkit group links to Forgejo and Flipt', async ({ page }) =
 
   const flipt = page.getByTestId('nav-flipt');
   await expect(flipt).toBeVisible();
-  await expect(flipt).toHaveAttribute('href', 'http://localhost:3102');
+  await expect(flipt).toHaveAttribute('href', '/extras/flipt/login');
   await expect(flipt).toHaveAttribute('target', '_blank');
 });
