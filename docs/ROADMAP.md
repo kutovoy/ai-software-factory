@@ -5,7 +5,7 @@ that is validated + archived. Phases 1–3 are solo-on-Mac; phase 6 opens the cl
 
 ## Vercel Board integration — implemented (2026-12-02)
 
-**Status:** implemented on `feat/vercel-board-integration` as `add-vercel-board-integration` (migration 026,
+**Status:** merged to `main` as `add-vercel-board-integration` (migration 026,
 core board module + HTTP client + projector, API routes, console settings form and threads table, unit tests,
 Playwright `board.spec.ts`, `docs/BOARD-WATCHER.md`). The board is a collaboration surface and intake source;
 the factory remains the source of truth for definitions and evidence. The section below is the original scope,

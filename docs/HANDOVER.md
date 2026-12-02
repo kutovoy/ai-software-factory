@@ -3,10 +3,11 @@
 State as of 2026-12-02. `main` contains the Keycloak/Flipt SSO, Keycloak-first console sign-in, PR evidence
 gates, experiment outcomes, readiness/compounding hardening, anti-slop quality loop, runner/platform work,
 RustFS, retention/GC, quotas, promotion checkout, remote factory cycles and long-running missions. The **Vercel
-Board integration** is implemented on `feat/vercel-board-integration` (OpenSpec `add-vercel-board-integration`,
-migration 026, core board module/client/projector, API routes, console settings + threads, unit tests and
-Playwright `board.spec.ts`, `docs/BOARD-WATCHER.md`). `main` is ahead of `origin/main` and not pushed (GitHub SSH
-currently fails with `Permission denied (publickey)`). Public-release prep: `README.md`, `LICENSE` (MIT, © Nick
+Board integration** is merged to `main` (OpenSpec `add-vercel-board-integration`, migration 026, core board
+module/client/projector, API routes, console settings + threads, unit tests and Playwright `board.spec.ts`,
+`docs/BOARD-WATCHER.md`), together with the URL-shortener A/B verification and the greenfield-verify/board-gate
+fixes. `main` is ahead of `origin/main` and not pushed (GitHub SSH currently fails with
+`Permission denied (publickey)`). Public-release prep: `README.md`, `LICENSE` (MIT, © Nick
 Kutovyy), `NOTICE` (attribution request), `SECURITY.md`, `CONTRIBUTING.md`. The historical sections below describe
 earlier states; use `docs/STATUS.md` and `docs/ROADMAP.md` for the current picture.
 

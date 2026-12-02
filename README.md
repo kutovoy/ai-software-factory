@@ -37,6 +37,15 @@ runners on Linux/macOS/Windows native, scoring, benchmarks, canary releases and 
 the single identity provider for the console, Forgejo and Flipt; the local password is break-glass only. A
 Vercel Board connection turns a board channel into an intake source and a per-work-item collaboration thread.
 
+**Recently verified (2026-12-02):** the Vercel Board path was exercised end to end with a serper-grounded
+URL-shortener microservice built twice through the same factory — once from a board message with signed gate
+replies, once through the console API. The board run created exactly one work item, rejected duplicate and
+unsigned deliveries, decided both human gates from bound-token replies and projected the full loop into the
+thread. Both runs produced a PR with a 7-test suite and escalated at the loop limit for different reasons
+(greenfield regression proof vs slop budget); the two fixes that run exposed — added tests no longer require
+a pre-patch proof, and board threads prompt only for human gates — are merged. The full comparison, raw
+evidence and follow-ups are in [`research/board-ab-comparison.md`](research/board-ab-comparison.md).
+
 **Next up:**
 
 1. **Ontology foundation** — a small, git-versioned, CI-validated ontology of the factory's entities,
@@ -51,6 +60,9 @@ Vercel Board connection turns a board channel into an intake source and a per-wo
    websocket E2E.
 5. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and group→org mappings.
 6. **Live GitHub forge path** and remaining Windows/mTLS/Tart verification.
+7. **Greenfield validation follow-up** — a `site/`-scoped validation contract for the URL-shortener factory
+   (repo-level `bun` checks are still reported as missing even though `enforce: false`), then a board/console
+   A/B re-run for a `done` and merged result.
 
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full sequence and [`docs/STATUS.md`](docs/STATUS.md) for what is
 verified.
@@ -338,7 +350,10 @@ evidence and autonomy checks as the console. A board task maps to an advisory le
 the same work; a terminal status completes the task. Credentials are secret *names* only (an OIDC token scoped
 to the board mount URL and a watcher HMAC key), and a board outage degrades to the console. Settings → Vercel
 Board configures the connection and lists threads; the watcher snippet and ingress contract are in
-[`docs/BOARD-WATCHER.md`](docs/BOARD-WATCHER.md).
+[`docs/BOARD-WATCHER.md`](docs/BOARD-WATCHER.md). The path is verified end to end by the URL-shortener A/B
+run ([`research/board-ab-comparison.md`](research/board-ab-comparison.md)); the worker projects reply
+commands and tokens only for **human** gates, so agent/policy gates are recorded by their decision rather
+than a misleading "waiting" prompt.
 
 ## Architecture
 
@@ -502,8 +517,9 @@ packages/forge      CodeForge contract, fake + GitHub/Gitea backends
 packages/merge      merge queue with bisect and revert
 packages/evals      scorers, calibration, benchmarks, self-improvement
 packages/cli        factory validate | export | import | diff | fmt | version
-factories/          example factories, including hello-nextjs
+factories/          example factories (hello-nextjs) and the url-shortener A/B test factory
 openspec/           living specs and change proposals
+research/           grounded research notes (board A/B comparison, ontology, ecosystem, talks)
 docs/               STATUS, DECISIONS (ADRs), ARCHITECTURE, ROADMAP, HANDOVER
 ```
 

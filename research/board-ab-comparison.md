@@ -9,8 +9,9 @@ different reasons documented below.
 work item → board gate reply → projections → PR) and compare the process/result with the same
 run driven only through the console.
 
-**Raw evidence:** `/private/var/folders/…/T/opencode/board-ab/{board.json,console.json,comparison.md,snapshots/}`.
-The two PR diffs are saved as `pr-1.diff` / `pr-2.diff` there.
+**Raw evidence:** [`research/board-ab-evidence/`](board-ab-evidence/) — `board.json`, `console.json`,
+`comparison.md`, `pr-1.diff` and `pr-2.diff`. The gate tokens in the thread are derived from the
+checked-in development webhook secret, not a production credential.
 
 ---
 
@@ -219,13 +220,13 @@ harness captured the terminal state). The JSON result was refreshed with the fin
 ## 7. Reproduce
 
 ```bash
-# local board + watcher (temp dir, not tracked)
-cd /private/var/folders/…/T/opencode/board-local && bun run server.ts
+# local board + watcher: follow docs/BOARD-WATCHER.md; serve the board at
+# http://127.0.0.1:4100/api/board and expose it to Docker as host.docker.internal:4100
 
-# A/B
+# A/B (both runs)
 bun scripts/board-ab-cycle.ts --mode both --timeout-min 180
 
-# rebuild the report from saved JSON
+# rebuild the report from the saved JSON
 bun scripts/board-ab-cycle.ts --mode compare
 ```
 

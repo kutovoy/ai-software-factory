@@ -14,7 +14,7 @@ fixture produces the same canonical events; a run cannot perform an undeclared a
 through export. The grounded breakdown, priorities and "what not to do" are in `docs/ONTOLOGY-IDEAS.md`; the
 reviewed source video is in `research/ontology-video-notes.md`.
 
-**Vercel Board integration is implemented** (2026-12-02, `feat/vercel-board-integration`): migration 026,
+**Vercel Board integration is implemented** (2026-12-02, merged to `main`): migration 026,
 `packages/core/src/integrations/board*.ts`, `apps/api/src/board.ts`, console settings + threads table,
 `docs/BOARD-WATCHER.md`, unit tests and Playwright `board.spec.ts`. A signed watcher event creates a work item
 (deduped by event + message/task id + cursor), the worker projects stage/gate/PR/evidence events into the thread,
@@ -2106,7 +2106,7 @@ with a Keycloak session lands on the Flipt dashboard; the definition, auth, nav 
 ### Vercel Board integration (2026-12-02)
 
 The board is the human/agent collaboration surface and an intake source; the factory remains the source of truth
-for definitions and evidence. Implemented on `feat/vercel-board-integration`:
+for definitions and evidence. Merged to `main`:
 
 - **Migration 026** extends `integrations.provider` with `board`, `work_items.source` with `board`, and adds
   `board_threads` (one thread per work item, a projection cursor, an advisory lease and a task id).
