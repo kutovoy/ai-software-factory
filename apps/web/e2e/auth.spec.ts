@@ -9,30 +9,40 @@ const EMPTY_STATE = { cookies: [], origins: [] };
 test.describe('signed out', () => {
   test.use({ storageState: EMPTY_STATE });
 
-  test('a protected page redirects to the login page with a next target', async ({ page }) => {
+  test('a protected page redirects to the Keycloak-first login page with a next target', async ({ page }) => {
     await page.goto('/users');
     await expect(page).toHaveURL(/\/login\?next=%2Fusers$/);
     await expect(page.getByTestId('login-page')).toBeVisible();
-    await expect(page.getByTestId('login-form')).toBeVisible();
-    await expect(page.getByTestId('login-email')).toBeVisible();
-    await expect(page.getByTestId('login-password')).toBeVisible();
-    await expect(page.getByTestId('login-submit')).toBeVisible();
+    await expect(page.getByTestId('login-oidc-only')).toBeVisible();
+    await expect(page.getByTestId('login-oidc')).toBeVisible();
+    await expect(page.getByTestId('login-breakglass')).toBeVisible();
+    await expect(page.getByTestId('login-form')).toHaveCount(0);
+    await expect(page.getByTestId('login-email')).toHaveCount(0);
+    await expect(page.getByTestId('login-password')).toHaveCount(0);
     await expect(page.getByTestId('nav-sidebar')).toHaveCount(0);
   });
 
+  test('the break-glass form is opt-in and names Keycloak', async ({ page }) => {
+    await page.goto('/login?local=1');
+    await expect(page.getByTestId('login-form')).toBeVisible();
+    await expect(page.getByTestId('login-email')).toBeVisible();
+    await expect(page.getByTestId('login-password')).toBeVisible();
+    await expect(page.getByTestId('login-oidc')).toHaveText('Sign in with Keycloak instead');
+  });
+
   test('a bad password shows invalid_credentials and keeps the form', async ({ page }) => {
-    await page.goto('/login');
+    await page.goto('/login?local=1');
     await page.getByTestId('login-email').fill(ADMIN_EMAIL);
     await page.getByTestId('login-password').fill('definitely-not-the-password');
     await page.getByTestId('login-submit').click();
 
     await expect(page.getByTestId('login-error')).toContainText('Invalid email or password.');
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/login\?local=1$/);
     await expect(page.getByTestId('login-submit')).toBeEnabled();
   });
 
-  test('signing in returns to the requested page', async ({ page }) => {
-    await page.goto('/login?next=/users');
+  test('signing in with the break-glass form returns to the requested page', async ({ page }) => {
+    await page.goto('/login?local=1&next=/users');
     await page.getByTestId('login-email').fill(ADMIN_EMAIL);
     await page.getByTestId('login-password').fill(ADMIN_PASSWORD);
     await page.getByTestId('login-submit').click();
@@ -42,8 +52,8 @@ test.describe('signed out', () => {
     await expect(page.getByTestId('nav-user-email')).toHaveText(ADMIN_EMAIL);
   });
 
-  test('signing out revokes the session and returns to the login page', async ({ page }) => {
-    await page.goto('/login');
+  test('signing out revokes the session and returns to the Keycloak-first login page', async ({ page }) => {
+    await page.goto('/login?local=1');
     await page.getByTestId('login-email').fill(ADMIN_EMAIL);
     await page.getByTestId('login-password').fill(ADMIN_PASSWORD);
     await page.getByTestId('login-submit').click();
@@ -54,7 +64,8 @@ test.describe('signed out', () => {
     await page.getByTestId('nav-signout').click();
 
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByTestId('login-form')).toBeVisible();
+    await expect(page.getByTestId('login-oidc-only')).toBeVisible();
+    await expect(page.getByTestId('login-oidc')).toBeVisible();
 
     // The revoked cookie must not reopen a protected page.
     await page.goto('/users');

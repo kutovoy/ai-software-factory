@@ -1343,3 +1343,19 @@ SHA-256 hash; the merge queue checks the current branch head and refuses a missi
 **Consequences:** the merge gate consumes recorded evidence instead of job names. New gates are opt-in, so old
 factories validate unchanged. A push after verify invalidates the attestation by design; the next verify run must
 re-attest. Registry evidence is supplied by the verify run or an integration; a missing value is never guessed.
+
+## ADR-064 — Console sign-in is Keycloak-first; local password is break-glass
+
+**Status:** accepted (2026-12-02).
+**Context:** Keycloak is the single IdP for the console, Forgejo and Flipt, but the console login page also
+offered a local password form as a peer option. A local-password session does not create a Keycloak session, so
+a user who logged in once could still be asked for Keycloak credentials when opening Flipt. The expectation is
+one sign-in for every SSO-enabled service.
+**Decision:** when OIDC is enabled, `/login` is Keycloak-only and starts the authorization-code + PKCE flow. The
+local password form moves to `/login?local=1` and is explicitly labelled break-glass; it never creates a
+Keycloak session. `POST /api/v1/auth/login` stays available for scripts, smoke tests and emergency access, but
+it is not the default browser path. The Flipt menu entry starts Flipt's OIDC flow directly through
+`/extras/flipt/login`.
+**Consequences:** a normal console sign-in creates the Keycloak session that Forgejo and Flipt reuse. Break-glass
+is one explicit link away and remains usable when Keycloak is unavailable. E2E password-form tests opt in with
+`?local=1`; the API login path is unchanged.

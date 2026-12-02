@@ -138,8 +138,8 @@ test('gates page keeps a lights-on factory explicit about human touchpoints', as
 
 /**
  * `web-console` spec: "External toolkit menu". Forgejo and Flipt are grouped in the
- * left rail instead of a single forge link. Flipt cannot be served under a subpath, so
- * its entry opens the published origin in a new tab rather than a proxied console route.
+ * left rail instead of a single forge link. Flipt is not proxied; its entry starts the
+ * Keycloak OIDC flow through `/extras/flipt/login` and opens the published origin in a new tab.
  */
 test('the External toolkit group links to Forgejo and Flipt', async ({ page }) => {
   await page.goto(await factoryPage(page.request, 'example', 'definition'));

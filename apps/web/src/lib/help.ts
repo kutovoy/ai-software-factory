@@ -171,7 +171,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
             title: 'Open the console',
             command: 'open http://localhost:3000',
             expected:
-              'The console redirects to `/login`. Sign in with the compose bootstrap admin `admin@factory.local` / `factory-admin` (override `FACTORY_ADMIN_EMAIL` / `FACTORY_ADMIN_PASSWORD`; see SECURITY.md). New Chat then loads with the sidebar, the factory switcher on `example`, your account block and a composer. `?` in the top right opens the help entry for the page you are on.',
+              'The console redirects to `/login`, which is Keycloak-first. Sign in with Keycloak as `admin@factory.local` / `factory-admin` (override `FACTORY_ADMIN_EMAIL` / `FACTORY_ADMIN_PASSWORD`; see SECURITY.md); the local break-glass form lives at `/login?local=1`. New Chat then loads with the sidebar, the factory switcher on `example`, your account block and a composer. `?` in the top right opens the help entry for the page you are on.',
           },
           {
             title: 'Get a session cookie for API calls',
@@ -319,7 +319,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     section: 'concepts',
     status: 'Shipped — change `add-console-auth`',
     summary:
-      'Email + password creates an opaque session cookie; the console redirects signed-out visitors to /login and forwards the cookie to the API.',
+      'Email + password creates an opaque session cookie; Keycloak is the default sign-in and the local password is break-glass at /login?local=1.',
     pageHref: '/login',
     pageHrefLabel: 'Open the sign-in page',
     blocks: [
@@ -894,10 +894,10 @@ export const HELP_ENTRIES: HelpEntry[] = [
       {
         kind: 'list',
         items: [
-          'Console sign-in: the login page offers **Sign in with Keycloak** when `OIDC_ENABLED=1`. The callback validates `state`, PKCE, the ID-token signature and `iss`/`aud`/`exp`, and requires a verified email before linking or creating an account.',
+          'Console sign-in: the login page is Keycloak-first when `OIDC_ENABLED=1`; one Keycloak session covers the console, Forgejo and Flipt. The local password form is break-glass at `/login?local=1`. The callback validates `state`, PKCE, the ID-token signature and `iss`/`aud`/`exp`, and requires a verified email before linking or creating an account.',
           'Roles: the `factory-admins` group maps to the console `admin` role; `factory-members` maps to `member`. A new OIDC account is `member` unless the token carries the admin group.',
           'No password sync: the factory never copies a password into Forgejo or Flipt. Forgejo uses a native OIDC source (or the trusted `X-WebAuth-User` header as fallback); Flipt uses OIDC directly.',
-          'Break-glass: local password sign-in stays available when OIDC is off or for a seeded admin. An OIDC-only account has no usable password hash.',
+          'Break-glass: local password sign-in stays available at `/login?local=1` when OIDC is off or for a seeded admin. It does not create a Keycloak session. An OIDC-only account has no usable password hash.',
           'Stable flag identity: Flipt `entityId` is the Keycloak `sub`, so assignment does not change when an email or display name does.',
           'Logout: signing out revokes the console session and follows the Keycloak end-session URL, so the shared session ends too.',
         ],

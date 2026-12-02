@@ -5,24 +5,26 @@ import { useEffect, useState } from 'react';
 import { safeNextPath } from '@/lib/auth';
 
 /**
- * Sign-in form (spec `console-auth` › Sign-in and sessions). Posts to the console's
- * same-origin `/api/v1/auth/login` proxy, which forwards the API's HttpOnly
- * `factory_session` cookie to the browser. The page never holds or displays a credential.
+ * Sign-in form (spec `console-auth` › Sign-in and sessions).
  *
- * When Keycloak OIDC is configured, a "Sign in with Keycloak" button starts the authorization
- * code flow; the password form stays as break-glass.
+ * Keycloak is the platform's single identity provider: by default the page offers only
+ * "Sign in with Keycloak", so one sign-in covers the console, Forgejo and Flipt. The local
+ * password form is break-glass and lives at `/login?local=1`; it does not create a Keycloak
+ * session, so external SSO tools ask for Keycloak credentials once.
  */
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNextPath(params.get('next'));
   const oidcError = params.get('error');
+  const localRequested = params.get('local') === '1';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [oidcEnabled, setOidcEnabled] = useState(false);
+  const [configLoaded, setConfigLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,7 +33,10 @@ export function LoginForm() {
       .then((body: { oidcEnabled?: boolean } | null) => {
         if (!cancelled && body?.oidcEnabled === true) setOidcEnabled(true);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setConfigLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -84,6 +89,51 @@ export function LoginForm() {
 
   const field =
     'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-200';
+  const button =
+    'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-center text-sm font-semibold text-slate-800 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300';
+  const oidcStart = `/api/v1/auth/oidc/start${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+  const localHref = `/login?local=1${next ? `&next=${encodeURIComponent(next)}` : ''}`;
+  const keycloakHref = `/login${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+
+  const oidcErrorMessage = oidcError
+    ? errorMessages[oidcError] ?? `Keycloak sign-in failed (${oidcError}).`
+    : null;
+
+  if (!configLoaded) {
+    return <p className="text-sm text-slate-500">Loading…</p>;
+  }
+
+  // Keycloak is the default path. Only `/login?local=1` (or a deployment without OIDC)
+  // shows the break-glass password form.
+  if (oidcEnabled && !localRequested) {
+    return (
+      <div data-testid="login-oidc-only" className="space-y-4">
+        <a href={oidcStart} data-testid="login-oidc" className={button}>
+          Sign in with Keycloak
+        </a>
+        <p className="text-xs text-slate-500">
+          Keycloak is the single sign-on for the console, Forgejo and Flipt. One sign-in
+          covers all three.
+        </p>
+        {oidcErrorMessage ? (
+          <p
+            data-testid="login-oidc-error"
+            role="alert"
+            className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+          >
+            {oidcErrorMessage}
+          </p>
+        ) : null}
+        <a
+          href={localHref}
+          data-testid="login-breakglass"
+          className="block text-center text-xs text-slate-500 underline hover:text-slate-700"
+        >
+          Use local break-glass password
+        </a>
+      </div>
+    );
+  }
 
   return (
     <form
@@ -94,32 +144,28 @@ export function LoginForm() {
     >
       {oidcEnabled ? (
         <div className="space-y-3">
-          <a
-            href={`/api/v1/auth/oidc/start${next ? `?next=${encodeURIComponent(next)}` : ''}`}
-            data-testid="login-oidc"
-            className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-center text-sm font-semibold text-slate-800 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300"
-          >
-            Sign in with Keycloak
+          <a href={keycloakHref} data-testid="login-oidc" className={button}>
+            Sign in with Keycloak instead
           </a>
           <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-slate-400">
             <span className="h-px flex-1 bg-slate-200" />
-            or use a local password
+            local break-glass password
             <span className="h-px flex-1 bg-slate-200" />
           </div>
           <p data-testid="login-oidc-note" className="text-xs text-slate-500">
-            Flipt uses your Keycloak session. The local password is break-glass and does not
-            create one; sign in with Keycloak for passwordless external tools.
+            The local password does not create a Keycloak session. External SSO tools such as
+            Flipt will ask for Keycloak credentials until you sign in with Keycloak.
           </p>
         </div>
       ) : null}
 
-      {oidcError ? (
+      {oidcErrorMessage ? (
         <p
           data-testid="login-oidc-error"
           role="alert"
           className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
         >
-          {errorMessages[oidcError] ?? `Keycloak sign-in failed (${oidcError}).`}
+          {oidcErrorMessage}
         </p>
       ) : null}
 

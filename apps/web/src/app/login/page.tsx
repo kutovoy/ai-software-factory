@@ -34,9 +34,14 @@ export default function LoginPage() {
         </div>
 
         <p className="mt-4 text-center text-xs text-slate-500">
-          The compose demo bootstraps the admin from{' '}
+          Keycloak is the single sign-on for the console, Forgejo and Flipt. The compose demo
+          bootstraps a local break-glass account from{' '}
           <code className="rounded bg-slate-100 px-1 py-0.5">FACTORY_ADMIN_EMAIL</code> /{' '}
-          <code className="rounded bg-slate-100 px-1 py-0.5">FACTORY_ADMIN_PASSWORD</code>. See{' '}
+          <code className="rounded bg-slate-100 px-1 py-0.5">FACTORY_ADMIN_PASSWORD</code>; use{' '}
+          <a className="underline hover:text-slate-700" href="/login?local=1">
+            the break-glass form
+          </a>{' '}
+          only when Keycloak is unavailable. See{' '}
           <a className="underline hover:text-slate-700" href="/help/api">
             the API reference
           </a>{' '}

@@ -2059,6 +2059,15 @@ passed on the retry, including the merge-queue flow with the attestation hook. T
 recorded in `docs/ROADMAP.md` under "PR verification backlog". The Vercel Board integration is recorded as the
 next important task in `docs/ROADMAP.md` and at the top of this document; it is not implemented.
 
+### Keycloak-first console sign-in (2026-12-02)
+
+The console login page is Keycloak-first when OIDC is enabled: the default `/login` shows only **Sign in with
+Keycloak**, so one Keycloak session covers the console, Forgejo and Flipt. The local password form is break-glass
+at `/login?local=1`; it does not create a Keycloak session and the page says so. This removes the confusing path
+where a local-password console session still prompted for Keycloak on Flipt. The API password login remains for
+scripts and smoke tests. Verified live: `/login` renders the Keycloak-only view; signing in with Keycloak lands on
+the console, and the Flipt menu then opens the Flipt dashboard without a password. Auth Playwright 7/7.
+
 ### Flipt SSO entry point (2026-12-02)
 
 The External toolkit **Flipt** link now goes through `/extras/flipt/login`, a console route that asks Flipt for

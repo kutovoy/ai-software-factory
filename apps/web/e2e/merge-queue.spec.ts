@@ -156,7 +156,7 @@ test.describe('Integrations, merge queue and automations', () => {
     // The item is done and links to the PR the queue merged.
     await page.goto(detailPath);
     await expect(page.locator('[data-testid="work-item-status"]:visible')).toHaveText('done');
-    await expect(page.getByTestId('work-item-pr')).toHaveAttribute('href', /^https:\/\/forge\.local\//);
+    await expect(page.getByTestId('work-item-pr').first()).toHaveAttribute('href', /^https:\/\/forge\.local\//);
   });
 
   test('automations page shows webhook and cron status, and pausing stops the schedule', async ({

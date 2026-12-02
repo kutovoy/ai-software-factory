@@ -39,11 +39,11 @@ This project is that factory, built to be **self-hosted, inspectable and yours**
 
 Short, dated highlights of user-visible changes. Full detail lives in `docs/STATUS.md`.
 
-- **2026-12-02 — Flipt SSO entry point.** The External toolkit **Flipt** link now starts the Keycloak OIDC flow
-  directly through `/extras/flipt/login`, so a browser with a Keycloak session lands on the Flipt dashboard
-  without the intermediate Flipt login page. A console session created with the local break-glass password does
-  not create a Keycloak session; the login page now says so, and signing in with Keycloak gives passwordless
-  Flipt access.
+- **2026-12-02 — Keycloak-first console sign-in and Flipt SSO.** The console login page now offers Keycloak as
+  the default path; one Keycloak sign-in covers the console, Forgejo and Flipt. The local password form is
+  break-glass at `/login?local=1` and does not create a Keycloak session. The External toolkit **Flipt** link
+  starts the Keycloak OIDC flow directly through `/extras/flipt/login`, so a browser with a Keycloak session
+  lands on the Flipt dashboard without the intermediate Flipt login page.
 - **2026-11-29 — PR evidence gates.** Four merge-gate gaps closed: (1) a patch that deletes or rewrites an
   existing assertion/test records `test.change_review` and cannot auto-approve without a human approval or a
   bounded waiver; (2) `quality.dependencies` checks added packages against an allowlist/denylist, minimum age,
@@ -322,12 +322,13 @@ Start the stack:
 docker compose up -d --build
 ```
 
-The console redirects to `/login`. Compose bootstraps the admin from `FACTORY_ADMIN_EMAIL` /
-`FACTORY_ADMIN_PASSWORD` (defaults `admin@factory.local` / `factory-admin`) and offers **Sign in with Keycloak**
-(`admin@factory.local` / `factory-admin` in the imported realm). These are **local development credentials**,
-checked into git for the demo — override both and set `AUTH_COOKIE_SECURE=1` before exposing the console. Set
-`AUTH_REQUIRED=0` to run as the implicit local user, or `OIDC_ENABLED=0` to hide OIDC and use the password
-form only.
+The console redirects to `/login`, which is **Keycloak-first**: one Keycloak sign-in covers the console,
+Forgejo and Flipt. Compose imports the realm admin `admin@factory.local` / `factory-admin`; the same
+credentials bootstrap the local break-glass account at `/login?local=1`. These are **local development
+credentials**, checked into git for the demo — override both and set `AUTH_COOKIE_SECURE=1` before exposing
+the console. Set `AUTH_REQUIRED=0` to run as the implicit local user, or `OIDC_ENABLED=0` to hide OIDC and
+use the password form only. The local password does not create a Keycloak session, so external SSO tools
+ask for Keycloak credentials until you sign in with Keycloak.
 
 | Service | URL |
 |---|---|
