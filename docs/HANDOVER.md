@@ -1,13 +1,12 @@
 # Handover
 
-State as of 2026-11-07. `main` contains the runner/platform, RustFS, live-verification, retention/GC,
-quota, promotion-checkout, remote factory-cycle and long-running mission work. `feat/retention-quotas-promotion`
-was fast-forwarded into `main` at `0bee9d8`; the long-running mission work is merged at `54eb194`, with the
-full-autonomy/lifecycle hardening at `5f43652`. `main` is ahead of `origin/main` and not pushed (GitHub SSH
-currently fails with `Permission denied (publickey)`). The fresh lights-off factory is
-`fac_01M6VFJKR9N08X65GT5NNQQ548`.
-Public-release prep: `README.md`, `LICENSE` (MIT, © Nick Kutovyy), `NOTICE` (attribution request),
-`SECURITY.md`, `CONTRIBUTING.md`.
+State as of 2026-12-02. `main` is at `e6c5c84` and contains the Keycloak/Flipt SSO, Keycloak-first console
+sign-in, PR evidence gates, experiment outcomes, readiness/compounding hardening, anti-slop quality loop,
+runner/platform work, RustFS, retention/GC, quotas, promotion checkout, remote factory cycles and long-running
+missions. `main` is ahead of `origin/main` by 10 commits and not pushed (GitHub SSH currently fails with
+`Permission denied (publickey)`). Public-release prep: `README.md`, `LICENSE` (MIT, © Nick Kutovyy), `NOTICE`
+(attribution request), `SECURITY.md`, `CONTRIBUTING.md`. The historical sections below describe earlier states;
+use `docs/STATUS.md` and `docs/ROADMAP.md` for the current picture.
 
 ## Compaction handoff (read this first)
 
