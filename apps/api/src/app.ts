@@ -177,7 +177,20 @@ import {
 } from './scoring';
 import { registerWebhooks } from './webhooks';
 import { registerIntake } from './intake';
+import {
+  boardIntegrationBodySchema,
+  claimBoardThreadForApi,
+  configureBoardForApi,
+  createBoardThreadForApi,
+  getBoardForApi,
+  listBoardThreadsForApi,
+  registerBoardEvents,
+  releaseBoardThreadForApi,
+  type BoardIntegrationBody,
+} from './board';
 import { getGovernanceForApi } from './governance';
+import { projectBoardFactory } from '@factory/core';
+import { resolveSecret } from './secrets';
 import { getSql } from '@factory/orchestration';
 import {
   autonomyBodySchema,
@@ -772,6 +785,54 @@ export function createApp(config: ApiConfig): Hono {
   api.post('/factories/:factoryId/integrations/github', async (c) => {
     const body = await json<GithubIntegrationBody>(c, githubIntegrationBodySchema);
     return c.json(await configureGithubForApi(config, (await factoryOf(c)).key, body));
+  });
+
+  /* ------------------------------------------------------- vercel board */
+  api.get('/factories/:factoryId/integrations/board', async (c) =>
+    c.json(await getBoardForApi(config, (await factoryOf(c)).key)),
+  );
+
+  api.post('/factories/:factoryId/integrations/board', async (c) => {
+    const body = await json<BoardIntegrationBody>(c, boardIntegrationBodySchema);
+    return c.json(await configureBoardForApi(config, (await factoryOf(c)).key, body));
+  });
+
+  api.get('/factories/:factoryId/board/threads', async (c) =>
+    c.json(await listBoardThreadsForApi(config, (await factoryOf(c)).key)),
+  );
+
+  api.post('/factories/:factoryId/work-items/:id/board/thread', async (c) => {
+    const record = await factoryOf(c);
+    const actor = c.get('user')?.username ?? 'console';
+    return c.json(
+      await createBoardThreadForApi(config, record.key, record.id, c.req.param('id'), actor),
+      201,
+    );
+  });
+
+  api.post('/factories/:factoryId/board/threads/:threadId/claim', async (c) => {
+    const record = await factoryOf(c);
+    const actor = c.get('user')?.username ?? 'console';
+    return c.json(
+      await claimBoardThreadForApi(config, record.key, c.req.param('threadId'), actor),
+    );
+  });
+
+  api.post('/factories/:factoryId/board/threads/:threadId/release', async (c) => {
+    const record = await factoryOf(c);
+    const actor = c.get('user')?.username ?? 'console';
+    return c.json(
+      await releaseBoardThreadForApi(config, record.key, c.req.param('threadId'), actor),
+    );
+  });
+
+  api.post('/factories/:factoryId/board/project', async (c) => {
+    const record = await factoryOf(c);
+    return c.json(
+      await projectBoardFactory(getSql(), record.key, {
+        resolveSecret: (ref) => resolveSecret(ref),
+      }),
+    );
   });
 
   /* --------------------------------------------------------- merge queue */
@@ -1390,6 +1451,7 @@ export function createApp(config: ApiConfig): Hono {
   // a remote agent out). Registered before the sub-app mount so the `/api/v1/*` session
   // middleware cannot intercept them.
   registerRunnerAgent(app, config);
+  registerBoardEvents(app, config);
 
   // One prefix for every resource route (ADR-030): the sub-app's routes are copied here
   // with `API_PREFIX` prepended. Unversioned resource paths therefore 404.

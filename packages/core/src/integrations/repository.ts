@@ -5,7 +5,7 @@ import type { SQL } from 'bun';
  * `secret_ref` is a name resolved at run time, never a token (ADR-023).
  */
 
-export const INTEGRATION_PROVIDERS = ['github', 'gitlab', 'webhook'] as const;
+export const INTEGRATION_PROVIDERS = ['github', 'gitlab', 'webhook', 'board'] as const;
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
 
 export interface IntegrationRepoRef {

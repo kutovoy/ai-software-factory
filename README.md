@@ -34,18 +34,23 @@ Full setup, model/harness options and the first work item are in [Getting starte
 The factory loop is implemented end to end: definitions as code, Temporal workflows, human/agent gates,
 risk-tiered autonomy, a merge queue, review packets and PR evidence gates, long-running missions, remote
 runners on Linux/macOS/Windows native, scoring, benchmarks, canary releases and self-improvement. Keycloak is
-the single identity provider for the console, Forgejo and Flipt; the local password is break-glass only.
+the single identity provider for the console, Forgejo and Flipt; the local password is break-glass only. A
+Vercel Board connection turns a board channel into an intake source and a per-work-item collaboration thread.
 
 **Next up:**
 
-1. **Vercel Board integration** — board channels/threads/tasks as the human/agent collaboration and intake
-   surface (watcher → work item, thread projection, verified gate replies, task leases).
-2. **PR verification backlog** — cross-repo and cross-PR impact, review convergence, ephemeral E2E, mutation
+1. **Ontology foundation** — a small, git-versioned, CI-validated ontology of the factory's entities,
+   relations, actions and metrics (`ontology.yaml`, canonical vocabulary, metric registry, typed action
+   registry). It makes scorer/benchmark comparisons honest and lets the runner refuse undeclared actions. See
+   [`docs/ONTOLOGY-IDEAS.md`](docs/ONTOLOGY-IDEAS.md).
+2. **Ontology traceability + failure taxonomy** — requirement → spec → change → task → commit → PR evidence
+   paths, and a typed failure/lesson taxonomy that feeds the compounding loop.
+3. **PR verification backlog** — cross-repo and cross-PR impact, review convergence, ephemeral E2E, mutation
    testing, post-deploy observation, maintenance/knowledge loops, blast-radius scoring.
-3. **Platform follow-ups** — runner metric retention/rollups, launchd/Windows service wrappers, forge proxy
+4. **Platform follow-ups** — runner metric retention/rollups, launchd/Windows service wrappers, forge proxy
    websocket E2E.
-4. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and group→org mappings.
-5. **Live GitHub forge path** and remaining Windows/mTLS/Tart verification.
+5. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and group→org mappings.
+6. **Live GitHub forge path** and remaining Windows/mTLS/Tart verification.
 
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full sequence and [`docs/STATUS.md`](docs/STATUS.md) for what is
 verified.
@@ -76,6 +81,19 @@ This project is that factory, built to be **self-hosted, inspectable and yours**
 
 Short, dated highlights of user-visible changes. Full detail lives in `docs/STATUS.md`.
 
+- **2026-12-02 — Vercel Board integration.** A board channel can now create work items, carry the loop's
+  evidence in one thread, decide gates from verified replies and map tasks to advisory leases. Settings →
+  Vercel Board stores secret *names* only (an OIDC token scoped to the board mount URL and a watcher HMAC key);
+  the watcher snippet and signed-ingress contract are in `docs/BOARD-WATCHER.md`. A signed watcher event is
+  deduped by event + message/task id + cursor; a gate reply must carry the token bound to the pending attempt.
+  The worker projects stage/gate/PR/evidence events into the thread, and a terminal status completes the board
+  task. The console lists threads and their leases; a board outage degrades to the console.
+- **2026-12-02 — Ontology research review.** Reviewed a talk on ontologies for agentic AI and wrote
+  `research/ontology-video-notes.md` (full transcript, timestamped outline, slide table, quotes, caveats) and
+  [`docs/ONTOLOGY-IDEAS.md`](docs/ONTOLOGY-IDEAS.md) — a grounded, prioritized backlog (12 ideas, P0–P2) for a
+  small, git-versioned, CI-validated factory ontology: entities, relations, typed actions, metric semantics,
+  traceability and a failure/lesson taxonomy. The recommended first slice is `add-factory-ontology`; the repo
+  deliberately does not adopt a W3C triple store or a Palantir-style operational ontology first.
 - **2026-12-02 — Keycloak-first console sign-in and Flipt SSO.** The console login page now offers Keycloak as
   the default path; one Keycloak sign-in covers the console, Forgejo and Flipt. The local password form is
   break-glass at `/login?local=1` and does not create a Keycloak session. The External toolkit **Flipt** link
@@ -304,6 +322,18 @@ benchmarks, gates, merge queue, missions, settings, work items, runs and score d
 secrets, users and help are global. The inbox is one batch projection (`GET /api/v1/inbox`) and the
 work-items board uses a single `view=board` read, so a page render does not fan out into per-item detail
 calls.
+
+### Collaboration (Vercel Board)
+A factory can connect to a [`vercel/board`](https://github.com/vercel/board) instance as a collaboration
+surface and intake source. A signed watcher event for a matching root message or task creates a normal work
+item (`source: board`), deduped by event + message/task id + cursor. The worker replies in the work item's
+thread with deterministic projections of stage, gate, PR and evidence events; a verified reply carrying the
+gate token bound to `(workItemId, stage, attempt)` decides a pending gate through the same validation,
+evidence and autonomy checks as the console. A board task maps to an advisory lease so two agents never claim
+the same work; a terminal status completes the task. Credentials are secret *names* only (an OIDC token scoped
+to the board mount URL and a watcher HMAC key), and a board outage degrades to the console. Settings → Vercel
+Board configures the connection and lists threads; the watcher snippet and ingress contract are in
+[`docs/BOARD-WATCHER.md`](docs/BOARD-WATCHER.md).
 
 ## Architecture
 

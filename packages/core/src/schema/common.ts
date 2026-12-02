@@ -32,6 +32,7 @@ export const INTEGRATIONS = [
   'linear',
   'jira',
   'microsoft-teams',
+  'board',
 ] as const;
 
 export const GATE_RE = /^(human|agent|policy:[a-z][a-z0-9_-]*)$/;

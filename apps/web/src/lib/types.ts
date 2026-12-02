@@ -1713,6 +1713,53 @@ export interface IntegrationsResponseWire {
   others: unknown[];
 }
 
+/* ------------------------------------------------ Vercel Board (2026-12-02) */
+
+export interface BoardIntegrationWire {
+  configured: boolean;
+  provider: 'board';
+  factory: string;
+  boardUrl: string | null;
+  channel: string | null;
+  /** Secret names only — values never leave the API. */
+  secretRef: string | null;
+  webhookSecretRef: string | null;
+  secretConfigured: boolean;
+  webhookSecretConfigured: boolean;
+  labels: string[];
+  source: string | null;
+  autoCreate: boolean;
+  projectUpdates: boolean;
+  gateReplies: boolean;
+  taskLeases: boolean;
+  leaseTtlMs: number;
+  maxEventsPerMinute: number;
+  enabled: boolean;
+  /** Where the board watcher POSTs its signed events. */
+  eventsUrl: string;
+  updatedAt: string | null;
+}
+
+export interface BoardThreadWire {
+  id: string;
+  workItemId: string;
+  boardUrl: string;
+  channel: string;
+  rootMessageId: string;
+  taskId: string | null;
+  leaseActor: string | null;
+  leaseExpiresAt: string | null;
+  lastProjectedEventId: number;
+  status: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface BoardThreadsResponseWire {
+  factory: string;
+  threads: BoardThreadWire[];
+}
+
 /* -------------------------------------------------- merge queue (Phase 3b) */
 
 export interface MergeBatchItemWire {

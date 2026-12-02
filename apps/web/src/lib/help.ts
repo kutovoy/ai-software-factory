@@ -1682,21 +1682,22 @@ export const HELP_ENTRIES: HelpEntry[] = [
     slug: 'factories/settings',
     title: 'Settings',
     section: 'menu',
-    status: 'Shipped — Phase 3b / 6a; risk policy in `2026-11-07-harden-factory-quality`; experiment metadata in `2026-11-25-add-review-capacity-and-compounding`; Flipt host/namespace/environment in `add-keycloak-sso-and-flipt-flags`',
+    status: 'Shipped — Phase 3b / 6a; risk policy in `2026-11-07-harden-factory-quality`; experiment metadata in `2026-11-25-add-review-capacity-and-compounding`; Flipt host/namespace/environment in `add-keycloak-sso-and-flipt-flags`; Vercel Board in `add-vercel-board-integration`',
     summary:
-      'The manifest summary (including the experiment provider and flag prefix when declared), repositories, secret references, risk policy and the GitHub connection form (repos, webhook, dry run, merge ownership).',
+      'The manifest summary (including the experiment provider and flag prefix when declared), repositories, secret references, risk policy, the GitHub connection form (repos, webhook, dry run, merge ownership) and the Vercel Board connection (board URL, channel, watcher secret, labels, gate replies and task leases).',
     pageHref: factoryPageHref('settings'),
     pageHrefLabel: 'Open Settings (example factory)',
     blocks: [
       {
         kind: 'prose',
         text:
-          'Settings is the factory\'s wiring: declared repositories, secret references, MCP servers and the GitHub connection. The GitHub form saves an integration by secret reference (never a token value), with repositories, webhook URL + secret refs, event/label/branch filters, a dry-run switch and merge ownership.',
+          'Settings is the factory\'s wiring: declared repositories, secret references, MCP servers, the GitHub connection and the Vercel Board connection. Both forms save an integration by secret reference (never a token value). The Board form configures a watcher URL, a channel, qualifying labels, gate replies and task leases; the board watcher snippet is in `docs/BOARD-WATCHER.md`.',
       },
       {
         kind: 'list',
         items: [
           'GitHub connection: token secret ref, webhook secret ref, webhook URL, filters, dry-run and merge-queue ownership.',
+          'Vercel Board: board mount URL, channel, OIDC token secret ref, watcher webhook secret ref, qualifying labels, source filter, create-work / project-updates / gate-replies / task-leases toggles, lease TTL and event rate limit. The watcher events URL is shown verbatim; a signed watcher event creates a work item, and a reply carrying the gate token decides a pending gate. Threads are listed below the form.',
           'Repositories: the code forges the factory works on; no repos means the webhook route ignores every delivery.',
           'Risk policy: `governance.risk` tiers and high-risk paths are shown from the manifest; they are edited in git, not here.',
           'Experiments: when `factory.yaml` declares an `experiments` block, the manifest summary shows the provider (`flipt` for a real flag lifecycle, or the metadata-only `posthog`, `statsig`, `launchdarkly`/`generic`), the flag prefix (default `factory_`), whether cleanup is required and the secret *name* holding its API token (e.g. `FLIPT_API_TOKEN`) — never its value. Optional `apiHost`, `project` (Flipt namespace) and `environment` overrides are shown when declared; otherwise they fall back to the `FLIPT_*` environment configuration. A legacy `growthbook` provider still validates but is not called: the loop records `provider_not_supported`. Flipt itself is a self-hosted external tool, opened from the External toolkit menu in the left rail and signed in through Keycloak. Without the block the row says it is not configured; nothing is derived.',

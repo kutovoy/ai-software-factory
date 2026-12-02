@@ -1,7 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { Worker, NativeConnection } from '@temporalio/worker';
+import { projectAllBoardFactories } from '@factory/core';
 import * as activities from './activities';
 import { loadConfig, type OrchestrationConfig } from './config';
+import { getSql } from './db';
 import { reapRunnerContainers } from './runner-reaper';
 import { sweepRunnerObservability } from './runner-observability';
 import { sweepRetention } from './retention';
@@ -53,6 +55,7 @@ export async function runWorker(config: OrchestrationConfig = loadConfig()): Pro
   startRunnerReaper(config);
   startRunnerObservability(config);
   startRetentionSweep(config);
+  startBoardProjection();
 
   log('worker_started', {
     address: config.temporalAddress,
@@ -166,6 +169,54 @@ function startRetentionSweep(config: OrchestrationConfig): void {
   const timer = setInterval(() => {
     void tick();
   }, config.retentionSweepIntervalMs);
+  timer.unref?.();
+}
+
+/**
+ * Board thread projection (change `add-vercel-board-integration`).
+ *
+ * The worker owns the outbound direction: it replies in each work item's Board thread with
+ * the deterministic event projection. `BOARD_PROJECTION_ENABLED=0` disables it; the
+ * interval defaults to 15 seconds. The API's manual `POST …/board/project` route runs the
+ * same function on demand.
+ */
+function startBoardProjection(): void {
+  if (process.env.BOARD_PROJECTION_ENABLED === '0') return;
+  const interval = Number(process.env.BOARD_PROJECTION_INTERVAL_MS ?? '15000');
+  if (!Number.isFinite(interval) || interval < 1_000) return;
+
+  const resolveSecret = (ref: string): string | undefined =>
+    process.env[ref] ?? process.env[ref.toUpperCase()] ?? process.env[`SECRET_${ref.toUpperCase()}`];
+
+  let inFlight = false;
+  const tick = async (): Promise<void> => {
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      const results = await projectAllBoardFactories(getSql(), { resolveSecret });
+      const projected = results.reduce((total, result) => total + result.projected, 0);
+      const errors = results.flatMap((result) => result.errors);
+      if (projected > 0 || errors.length > 0) {
+        log('board_projection', {
+          factories: results.length,
+          projected,
+          closed: results.reduce((total, result) => total + result.closed, 0),
+          errors,
+        });
+      }
+    } catch (error) {
+      logError('board_projection_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  void tick();
+  const timer = setInterval(() => {
+    void tick();
+  }, interval);
   timer.unref?.();
 }
 

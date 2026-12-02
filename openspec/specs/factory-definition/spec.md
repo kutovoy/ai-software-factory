@@ -412,3 +412,20 @@ remain accepted for compatibility but SHALL NOT be called at run time.
 - **WHEN** a factory declares only a provider and prefix
 - **THEN** host, namespace, environment and owner fall back to environment configuration
 - **AND** the resolved values are reported honestly
+
+### Requirement: Board integration declaration
+
+A factory definition MAY declare `board` in its `integrations` list, alongside the existing forge/chat
+providers. The declaration says the factory uses a Vercel Board connection; the connection itself is
+configured through the API by secret reference, not in the manifest. Existing definitions SHALL validate
+unchanged.
+
+#### Scenario: Board declared
+- **WHEN** a factory declares `integrations: [board]`
+- **THEN** the manifest validates
+- **AND** the connection is still configured through the API, not the manifest
+
+#### Scenario: Existing definition
+- **WHEN** a factory omits `integrations`
+- **THEN** it validates unchanged
+- **AND** no board connection is implied

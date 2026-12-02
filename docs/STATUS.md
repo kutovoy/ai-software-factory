@@ -4,31 +4,39 @@ Last updated: 2026-12-02
 
 ## Next important task
 
-**Vercel Board integration** ([`vercel/board`](https://github.com/vercel/board)) — mark the board as the
-human/agent collaboration and intake surface for the factory. Planned as one OpenSpec change,
-`add-vercel-board-integration`: a Board watcher creates work items from configured channels (deduped by message
-id), stage/gate/PR/merge/experiment updates post into the same thread, verified human replies decide gates, and
-Board tasks map to leases so two agents never claim the same work. Identity and secrets stay outside the
-factory: hosted Board uses Vercel identity (mapped to an existing factory actor or kept external), a local board
-uses Keycloak/OIDC, and credentials live in Vercel Connect or a secret reference. The factory remains the source
-of truth for definitions and evidence; a Board outage degrades to the console. Full scope, guardrails and exit
-criteria are in `docs/ROADMAP.md` §Next important task. Not implemented yet.
+**Ontology foundation** (`add-factory-ontology`) — a small, git-versioned, CI-validated ontology of the
+factory's own entities, relations, actions and metrics. One change delivers ONT-1..ONT-4 from
+`docs/ONTOLOGY-IDEAS.md`: `ontology.yaml` beside `factory.yaml`, a canonical vocabulary with adapter aliases,
+a metric semantics registry and a typed action registry with per-agent permission scopes. The factory stays on
+YAML/JSON + Zod + Postgres JSONB; this is not a W3C triple store. Exit: a factory without the ontology validates
+unchanged; a dangling relation, undeclared metric or undeclared action fails `factory validate`; an adapter
+fixture produces the same canonical events; a run cannot perform an undeclared action; the ontology round-trips
+through export. The grounded breakdown, priorities and "what not to do" are in `docs/ONTOLOGY-IDEAS.md`; the
+reviewed source video is in `research/ontology-video-notes.md`.
+
+**Vercel Board integration is implemented** (2026-12-02, `feat/vercel-board-integration`): migration 026,
+`packages/core/src/integrations/board*.ts`, `apps/api/src/board.ts`, console settings + threads table,
+`docs/BOARD-WATCHER.md`, unit tests and Playwright `board.spec.ts`. A signed watcher event creates a work item
+(deduped by event + message/task id + cursor), the worker projects stage/gate/PR/evidence events into the thread,
+a verified reply carrying the gate token decides a pending gate, and a board task maps to an advisory lease.
 
 ## Recommended next sequence (2026-12-02)
 
-`main` now contains the Keycloak/Flipt SSO, PR evidence gates and verification hardening. Work proceeds in this
-order:
+`main` now contains the Keycloak/Flipt SSO, PR evidence gates, verification hardening and the Vercel Board
+integration. Work proceeds in this order:
 
-1. **Vercel Board integration** — the next important task above.
-2. **PR verification backlog** — cross-repo/cross-PR impact, review convergence, ephemeral E2E, mutation testing,
+1. **Ontology foundation** — the next important task above (ONT-1..ONT-4).
+2. **Ontology traceability + failure taxonomy** — ONT-7 and ONT-8, which feed the review packet and the
+   compounding loop.
+3. **PR verification backlog** — cross-repo/cross-PR impact, review convergence, ephemeral E2E, mutation testing,
    post-deploy observation, scheduled maintenance, `REVIEW.md`, blast-radius scoring and secret scanning.
-3. **Platform follow-ups** — runner metric retention/rollups, launchd/Windows service wrappers and the forge proxy
+4. **Platform follow-ups** — runner metric retention/rollups, launchd/Windows service wrappers and the forge proxy
    websocket E2E.
-4. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and Keycloak group→org mappings.
-5. **Live forge/runner gaps** — live GitHub PAT path, Windows native verification, mTLS and macOS Tart.
+5. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and Keycloak group→org mappings.
+6. **Live forge/runner gaps** — live GitHub PAT path, Windows native verification, mTLS and macOS Tart.
 
-The detailed scopes are in `docs/ROADMAP.md` §Next important task, §Recommended next sequence and §PR verification
-backlog.
+The detailed scopes are in `docs/ROADMAP.md` §Recommended next sequence, §Ontology workstream and §PR verification
+backlog; the ontology backlog is `docs/ONTOLOGY-IDEAS.md`.
 
 ## Phase
 
@@ -2094,3 +2102,40 @@ create a Keycloak session and that Flipt uses the Keycloak session. Compose adds
 (`http://flipt:8080`) for the server-side authorize lookup; `FLIPT_PUBLIC_URL` remains the browser origin.
 Verified live: the route returns a 307 to Keycloak with the forwarded `flipt_client_state` cookie, and a browser
 with a Keycloak session lands on the Flipt dashboard; the definition, auth, nav and help Playwright specs pass.
+
+### Vercel Board integration (2026-12-02)
+
+The board is the human/agent collaboration surface and an intake source; the factory remains the source of truth
+for definitions and evidence. Implemented on `feat/vercel-board-integration`:
+
+- **Migration 026** extends `integrations.provider` with `board`, `work_items.source` with `board`, and adds
+  `board_threads` (one thread per work item, a projection cursor, an advisory lease and a task id).
+- **Core** (`packages/core/src/integrations/board*.ts`): connection config, board event normalization
+  (`{cursor, type, payload, message, actor}`; labels are a string map), work-creation filter, gate-command parsing
+  with an HMAC token bound to `(workItemId, stage, attempt)`, deterministic event projections, lease rules, an
+  HTTP client over the board's documented routes (posts/replies/threads/tasks/claims) and a worker projector.
+- **API** (`apps/api/src/board.ts`): `GET/POST …/integrations/board`, a signed watcher ingress
+  `POST …/integrations/board/events` (root message/task → work item, deduped; reply with gate token → gate
+  decision through the existing `submitGateDecisionForApi`), `GET …/board/threads`,
+  `POST …/work-items/{id}/board/thread`, claim/release and a manual `POST …/board/project`. The ingress is
+  registered on the root app so `AUTH_REQUIRED=1` does not lock the watcher out; the HMAC is the authentication.
+- **Worker**: `startBoardProjection` replies in each thread with the deterministic projection (idempotency key
+  `factory-<workItemId>-<eventId>`), closes a thread on `done`/`cancelled` and completes the board task.
+- **Console**: Settings → Vercel Board (board URL, channel, secret refs, labels, source, create-work /
+  project-updates / gate-replies / task-leases toggles, lease TTL, rate limit) and a threads table. Help updated.
+- **Tests**: `packages/core/test/board.test.ts` (38 unit tests across both files), `apps/api/test/board.test.ts`,
+  OpenAPI contract updated (120 paths), Playwright `apps/web/e2e/board.spec.ts` (settings + signed ingest +
+  duplicate + unsigned rejection). `bun run ci` passed: 1364 tests across 134 files.
+- **Docs**: `docs/BOARD-WATCHER.md` (watcher snippet, gate reply format, tasks/leases, failure behavior, security,
+  local testing).
+
+### Ontology research review (2026-12-02)
+
+Reviewed ["Is Ontology the AI Breakthrough That Actually Threatens Jobs"](https://www.youtube.com/watch?v=upVkmKSH2Ds)
+(TechWithCorey, 2026-09-20, 11:54): full transcript, 12-section timestamped outline, 40-row slide table, 20
+verbatim quotes and a hype-vs-implementable assessment are in `research/ontology-video-notes.md`. The grounded
+todo/breakdown is `docs/ONTOLOGY-IDEAS.md` (12 ideas, P0/P1/P2, each with slop/self-improvement impact, evidence
+URLs, implementation sketch and acceptance criteria). The recommended first slice is `add-factory-ontology`
+(ONT-1..ONT-4); the video names no formalism and no maintenance story, so the repo adopts the discipline (typed
+entities, relations, actions, metrics; YAML/JSON + Zod) rather than a W3C triple store or a Palantir-style
+operational ontology.

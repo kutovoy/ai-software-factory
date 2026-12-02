@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BoardIntegrationForm } from '@/components/integrations/BoardIntegrationForm';
 import { GithubIntegrationForm } from '@/components/integrations/GithubIntegrationForm';
 import { ReadOnlyNotice } from '@/components/factory/ReadOnlyNotice';
 import { Badge } from '@/components/ui/Badge';
@@ -7,7 +8,12 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Table } from '@/components/ui/Table';
 import { getOrError } from '@/lib/api';
 import { factoryNameOf, loadFactory } from '@/lib/factory-page';
-import type { FactoryDetail, IntegrationsResponseWire } from '@/lib/types';
+import type {
+  BoardIntegrationWire,
+  BoardThreadsResponseWire,
+  FactoryDetail,
+  IntegrationsResponseWire,
+} from '@/lib/types';
 import { factoryHeading } from '@/lib/factory';
 
 export const dynamic = 'force-dynamic';
@@ -17,9 +23,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
   const factory = decodeURIComponent(id);
   const encoded = encodeURIComponent(factory);
 
-  const [detail, integrations] = await Promise.all([
+  const [detail, integrations, board, boardThreads] = await Promise.all([
     loadFactory(factory),
     getOrError<IntegrationsResponseWire>(`/factories/${encoded}/integrations`),
+    getOrError<BoardIntegrationWire>(`/factories/${encoded}/integrations/board`),
+    getOrError<BoardThreadsResponseWire>(`/factories/${encoded}/board/threads`),
   ]);
   const factoryName = factoryNameOf(detail, factory);
   const manifest = detail?.manifest ?? null;
@@ -251,6 +259,151 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
               testId="settings-github-unavailable"
               title="Integration settings unavailable"
               description="The API did not return this factory's integration settings."
+            />
+          )}
+        </CardBody>
+      </Card>
+
+      <Card testId="settings-board-integration">
+        <CardHeader
+          title="Vercel Board"
+          hint="A board watcher creates work items, the thread carries the loop's evidence, verified replies decide gates and tasks become leases."
+          action={
+            board.data ? (
+              <Badge
+                tone={
+                  board.data.enabled && board.data.secretConfigured
+                    ? 'success'
+                    : board.data.configured
+                      ? 'warning'
+                      : 'neutral'
+                }
+                testId="settings-board-status"
+              >
+                {board.data.enabled
+                  ? board.data.secretConfigured
+                    ? 'connected'
+                    : 'token missing'
+                  : board.data.configured
+                    ? 'disabled'
+                    : 'not configured'}
+              </Badge>
+            ) : null
+          }
+        />
+        <CardBody className="space-y-4 text-sm">
+          {board.error ? (
+            <p data-testid="settings-board-error" className="text-xs text-red-700">
+              {board.error.message}
+            </p>
+          ) : null}
+          {board.data ? (
+            <>
+              <dl className="grid gap-2 text-sm sm:grid-cols-[11rem,1fr]">
+                <dt className="text-slate-500">Board URL</dt>
+                <dd data-testid="settings-board-url" className="break-all font-mono text-xs text-slate-800">
+                  {board.data.boardUrl ?? '—'}
+                </dd>
+                <dt className="text-slate-500">Channel</dt>
+                <dd data-testid="settings-board-channel" className="font-mono text-xs text-slate-800">
+                  {board.data.channel ?? '—'}
+                </dd>
+                <dt className="text-slate-500">Token secret ref</dt>
+                <dd data-testid="settings-board-secret-ref" className="font-mono text-xs text-slate-800">
+                  {board.data.secretRef ?? '—'}{' '}
+                  {board.data.secretConfigured ? '· resolved' : '· not in the environment'}
+                </dd>
+                <dt className="text-slate-500">Webhook secret ref</dt>
+                <dd
+                  data-testid="settings-board-webhook-secret-ref"
+                  className="font-mono text-xs text-slate-800"
+                >
+                  {board.data.webhookSecretRef ?? '—'}{' '}
+                  {board.data.webhookSecretConfigured ? '· resolved' : '· not in the environment'}
+                </dd>
+                <dt className="text-slate-500">Qualifying labels</dt>
+                <dd data-testid="settings-board-labels" className="text-xs text-slate-700">
+                  {board.data.labels.join(', ') || 'any'}
+                </dd>
+                <dt className="text-slate-500">Capabilities</dt>
+                <dd data-testid="settings-board-capabilities" className="text-xs text-slate-700">
+                  {[
+                    board.data.autoCreate ? 'create work' : 'no intake',
+                    board.data.projectUpdates ? 'project updates' : 'no projection',
+                    board.data.gateReplies ? 'gate replies' : 'no gate replies',
+                    board.data.taskLeases ? 'task leases' : 'no leases',
+                  ].join(' · ')}
+                </dd>
+              </dl>
+
+              <BoardIntegrationForm factoryId={factory} integration={board.data} />
+
+              <div>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Threads
+                </h3>
+                {boardThreads.error ? (
+                  <p data-testid="settings-board-threads-error" className="text-xs text-red-700">
+                    {boardThreads.error.message}
+                  </p>
+                ) : (boardThreads.data?.threads ?? []).length === 0 ? (
+                  <p data-testid="settings-board-threads-empty" className="text-xs text-slate-500">
+                    No Board threads yet. A matching root message or task creates one.
+                  </p>
+                ) : (
+                  <Table
+                    testId="settings-board-threads-table"
+                    rowTestId="settings-board-thread-row"
+                    rows={boardThreads.data?.threads ?? []}
+                    rowKey={(row) => row.id}
+                    columns={[
+                      {
+                        header: 'Work item',
+                        cell: (row) => (
+                          <span className="font-mono text-[11px] text-slate-800">{row.workItemId}</span>
+                        ),
+                      },
+                      {
+                        header: 'Channel',
+                        cell: (row) => <span className="text-xs text-slate-700">{row.channel}</span>,
+                      },
+                      {
+                        header: 'Root message',
+                        cell: (row) => (
+                          <span className="font-mono text-[11px] text-slate-700">{row.rootMessageId}</span>
+                        ),
+                      },
+                      {
+                        header: 'Status',
+                        cell: (row) => (
+                          <Badge tone={row.status === 'open' ? 'info' : 'neutral'}>{row.status}</Badge>
+                        ),
+                      },
+                      {
+                        header: 'Projected',
+                        cell: (row) => (
+                          <span className="text-xs text-slate-700">event {row.lastProjectedEventId}</span>
+                        ),
+                      },
+                      {
+                        header: 'Lease',
+                        cell: (row) => (
+                          <span className="text-xs text-slate-700">
+                            {row.leaseActor ?? '—'}
+                            {row.leaseExpiresAt ? ` · until ${row.leaseExpiresAt}` : ''}
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                )}
+              </div>
+            </>
+          ) : (
+            <EmptyState
+              testId="settings-board-unavailable"
+              title="Board settings unavailable"
+              description="The API did not return this factory's Board integration settings."
             />
           )}
         </CardBody>
