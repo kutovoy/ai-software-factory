@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { applyPatch, PatchError } from '../src/activities/patch';
+import { applyPatch, classifyChangedFiles, PatchError } from '../src/activities/patch';
 
 /**
  * `applyPatch` is what turns the implement stage's `patch.diff` into the files the forge
@@ -116,5 +116,29 @@ describe('applyPatch', () => {
     await expect(applyPatch({}, binary)).rejects.toMatchObject({
       code: 'patch_binary_unsupported',
     });
+  });
+});
+
+describe('classifyChangedFiles', () => {
+  test('classifies added, modified and deleted files against the base', () => {
+    const base = { 'README.md': '# Factory\n', 'docs/old.md': 'old\n' };
+    const changes = [
+      { path: 'site/app/page.tsx', content: 'export default function Page() {}\n' },
+      { path: 'README.md', content: '# Factory\nMore docs.\n' },
+      { path: 'docs/old.md', content: null },
+    ];
+    expect(classifyChangedFiles(base, changes)).toEqual([
+      { path: 'site/app/page.tsx', status: 'added' },
+      { path: 'README.md', status: 'modified' },
+      { path: 'docs/old.md', status: 'deleted' },
+    ]);
+  });
+
+  test('a path present in the base is modified, never added', () => {
+    expect(
+      classifyChangedFiles({ 'README.md': '# Factory\n' }, [
+        { path: 'README.md', content: '# Factory\n' },
+      ]),
+    ).toEqual([{ path: 'README.md', status: 'modified' }]);
   });
 });

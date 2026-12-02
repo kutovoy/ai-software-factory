@@ -2169,3 +2169,26 @@ in `/private/var/folders/…/T/opencode/board-ab/`.
   are blocked by a regression pre-patch proof for *added* test files (`planRegressionProof` +
   `forgeOpenPullRequest` hardcodes `status: 'modified'`); the agent fits the slop cap exactly
   without explaining trims; the thread is verbose.
+
+### Greenfield verify and board gate projection fixes (2026-12-02)
+
+Implemented `fix-greenfield-verify-and-board-gate-noise`, the two false-stop/noise findings from the
+URL-shortener A/B run:
+
+- **Regression proof for greenfield patches.** `planRegressionProof` now requires a pre-patch proof only
+  for `modified` test files; `added` tests are recorded in `addedTestFiles` for visibility but do not make
+  the proof required, and `deleted` tests stay excluded. `classifyChangedFiles` in
+  `packages/orchestration/src/activities/patch.ts` derives `added`/`modified`/`deleted` from the branch base
+  snapshot, and `forgeOpenPullRequest` uses it instead of hardcoding `status: 'modified'`. A patch that only
+  adds tests therefore no longer escalates a greenfield verify gate.
+- **Human-only board gate prompts.** `projectWorkItemEvent` projects the reply command and bound token only
+  for `gate: 'human'`; `agent`/`policy:*` gate requests are skipped, and their `gate.decided` projection still
+  records the decision. Board threads no longer show "Gate is waiting" prompts for agent gates that the worker
+  decides immediately.
+- **Tests:** `packages/evals/test/regression-proof.test.ts` (added vs modified vs deleted, mixed, missing base),
+  `packages/orchestration/test/patch.test.ts` (`classifyChangedFiles`), `packages/core/test/board.test.ts`
+  (human token/reply, agent/policy null, agent decision still projects). `bun run ci` passed: 1373 tests across
+  134 files; `openspec validate --all` 37/37.
+- The `site/`-scoped validation contract (run `npm test`/`tsc` in `site/` instead of repo-level `bun` checks)
+  remains a separate factory-definition improvement; the verify gate still reports the irrelevant repo-level
+  checks as missing even though `enforce: false` means they do not block by themselves.

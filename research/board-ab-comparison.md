@@ -153,9 +153,11 @@ projection and an intake surface.
 `projectWorkItemEvent` emits a gate request (with reply commands and a token) for **every**
 `gate.requested`, including `gate: 'agent'`. Agent gates are decided immediately by the worker,
 so the thread shows "Gate `review` is waiting" followed seconds later by "Gate `review` decided".
-A human reading the thread is invited to reply to a gate that is not waiting. Fix: project the
-reply command only for `human` gates (or post a neutral "agent gate being decided" line without a
-token).
+A human reading the thread is invited to reply to a gate that is not waiting.
+
+**Fixed** in `fix-greenfield-verify-and-board-gate-noise`: only `human` gate requests are
+projected with reply commands and a token; `agent`/`policy:*` requests are skipped and their
+decision is still projected.
 
 ### 6.3 Gate tokens are readable in the thread
 
@@ -187,6 +189,11 @@ Fix direction: derive `added`/`modified`/`deleted` from the base snapshot in the
 require the pre-patch proof only for `modified` tests (a new test is the normal greenfield case).
 A `site/`-scoped validation contract (run `npm test`/`tsc` in `site/`) would also remove the
 irrelevant repo-level feedback.
+
+**Fixed** in `fix-greenfield-verify-and-board-gate-noise`: `classifyChangedFiles` derives the
+status from the branch base, and `planRegressionProof` requires proof only for modified tests
+(added tests are recorded but not required). The `site/`-scoped validation contract remains a
+separate factory-definition improvement.
 
 ### 6.5 Slop budget fitting
 

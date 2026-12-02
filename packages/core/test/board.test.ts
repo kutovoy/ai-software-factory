@@ -255,6 +255,44 @@ describe('projection', () => {
     ).toBeNull();
   });
 
+  test('an agent gate request is not projected as a waiting gate', () => {
+    expect(
+      projectWorkItemEvent({
+        eventType: 'gate.requested',
+        payload: { gate: 'agent', attempt: 1 },
+        workItemId: WI,
+        eventId: 80,
+        stage: 'implement',
+        gateToken: TOKEN,
+      }),
+    ).toBeNull();
+  });
+
+  test('a policy gate request is not projected as a waiting gate', () => {
+    expect(
+      projectWorkItemEvent({
+        eventType: 'gate.requested',
+        payload: { gate: 'policy:auto_on_green', attempt: 1 },
+        workItemId: WI,
+        eventId: 81,
+        stage: 'review',
+        gateToken: TOKEN,
+      }),
+    ).toBeNull();
+  });
+
+  test('an agent gate decision still projects', () => {
+    const projection = projectWorkItemEvent({
+      eventType: 'gate.decided',
+      payload: { decision: 'approve', actor: 'implement', reason: 'agent verdict: approve' },
+      workItemId: WI,
+      eventId: 82,
+      stage: 'implement',
+    });
+    expect(projection?.text).toContain('**approve**');
+    expect(projection?.text).toContain('implement');
+  });
+
   test('stage, PR and terminal status project deterministically', () => {
     expect(
       projectWorkItemEvent({

@@ -81,6 +81,11 @@ This project is that factory, built to be **self-hosted, inspectable and yours**
 
 Short, dated highlights of user-visible changes. Full detail lives in `docs/STATUS.md`.
 
+- **2026-12-02 — Greenfield verify and board thread fixes.** A patch that only adds test files no longer
+  requires a pre-patch regression proof; only modified tests do, and the forge records accurate
+  added/modified/deleted statuses against the branch base. Board threads project reply commands and tokens
+  only for human gates, so agent/policy gates no longer appear as "waiting". Found by the URL-shortener A/B
+  run (`research/board-ab-comparison.md`).
 - **2026-12-02 — Vercel Board integration.** A board channel can now create work items, carry the loop's
   evidence in one thread, decide gates from verified replies and map tasks to advisory leases. Settings →
   Vercel Board stores secret *names* only (an OIDC token scoped to the board mount URL and a watcher HMAC key);

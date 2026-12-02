@@ -511,6 +511,11 @@ export function projectWorkItemEvent(input: {
         labels: { source: 'factory', kind: 'stage' },
       };
     case 'gate.requested': {
+      // Only a human gate is waiting for a reply. Agent and policy gates are decided by the
+      // worker immediately, so a "waiting" reply prompt (and its token) would invite a human
+      // to decide a gate that is not pending and would add noise to every run.
+      const gate = String(payload.gate ?? 'human');
+      if (gate !== 'human') return null;
       const token = input.gateToken;
       if (!token) return null;
       return {
@@ -519,7 +524,7 @@ export function projectWorkItemEvent(input: {
             workItemId: input.workItemId,
             stage,
             attempt: Number(payload.attempt ?? 0),
-            gate: String(payload.gate ?? 'human'),
+            gate,
             token,
             summary: typeof payload.summary === 'string' ? payload.summary : null,
           }),
