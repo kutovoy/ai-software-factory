@@ -159,7 +159,7 @@ test('the API nav opens the reference generated from the served document', async
 
   // Tag metadata: every group carries a description, so the explorer renders context.
   const tags = document.tags ?? [];
-  expect(tags.length).toBe(22);
+  expect(tags.length).toBe(23);
   expect(tags.filter((tag) => (tag.description ?? '').trim().length === 0)).toEqual([]);
 
   // The document explains versioning, both base URLs and console auth.
@@ -201,19 +201,26 @@ test('the API help page renders a live explorer that executes through the proxy'
   expect(explorerShellBox).not.toBeNull();
   expect(explorerShellBox!.width).toBeGreaterThan(900);
 
-  // Filter box: presentation parity with the classic Swagger UI page.
+  // Filter box: presentation parity with the classic Swagger UI page. Swagger UI 5.34
+  // virtualizes the operation list, so a tag far down the document is rendered only when
+  // the filter (or a scroll) brings it into view; assert through the filter, not by DOM
+  // presence after clearing.
   const filter = page.locator('.swagger-ui .filter .operation-filter-input');
   await expect(filter).toBeVisible({ timeout: 30_000 });
   await filter.fill('health');
   await expect(page.locator('.swagger-ui .opblock-tag[data-tag="work-items"]')).toBeHidden();
   await expect(page.locator('.swagger-ui .opblock-tag[data-tag="health"]')).toBeVisible();
-  await filter.fill('');
-  await expect(page.locator('.swagger-ui .opblock-tag[data-tag="work-items"]')).toBeVisible();
 
   // Tag context: every group carries the description from the document's top-level `tags`.
   const healthTag = page.locator('.swagger-ui .opblock-tag[data-tag="health"]');
   await expect(healthTag).toBeVisible({ timeout: 30_000 });
   await expect(healthTag).toContainText('Liveness probes');
+
+  await filter.fill('work-items');
+  await expect(page.locator('.swagger-ui .opblock-tag[data-tag="work-items"]')).toBeVisible();
+  // Keep the list filtered to `health` for the Try-it-out flow: Swagger UI virtualizes the
+  // operations, so the health operation is only rendered when it is in view.
+  await filter.fill('health');
 
   // `docExpansion: 'list'` lists every operation without expanding a tag first.
   await expect(page.locator('.swagger-ui .opblock').first()).toBeVisible({ timeout: 30_000 });

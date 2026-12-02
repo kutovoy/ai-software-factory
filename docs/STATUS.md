@@ -2125,7 +2125,8 @@ for definitions and evidence. Implemented on `feat/vercel-board-integration`:
   project-updates / gate-replies / task-leases toggles, lease TTL, rate limit) and a threads table. Help updated.
 - **Tests**: `packages/core/test/board.test.ts` (38 unit tests across both files), `apps/api/test/board.test.ts`,
   OpenAPI contract updated (120 paths), Playwright `apps/web/e2e/board.spec.ts` (settings + signed ingest +
-  duplicate + unsigned rejection). `bun run ci` passed: 1364 tests across 134 files.
+  duplicate + unsigned rejection). `bun run ci` passed: 1364 tests across 134 files; the full Playwright suite
+  passed 71/71 (the help API explorer assertions were adapted to Swagger UI 5.34's virtualized operation list).
 - **Docs**: `docs/BOARD-WATCHER.md` (watcher snippet, gate reply format, tasks/leases, failure behavior, security,
   local testing).
 
