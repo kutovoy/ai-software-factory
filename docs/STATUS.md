@@ -14,6 +14,22 @@ uses Keycloak/OIDC, and credentials live in Vercel Connect or a secret reference
 of truth for definitions and evidence; a Board outage degrades to the console. Full scope, guardrails and exit
 criteria are in `docs/ROADMAP.md` §Next important task. Not implemented yet.
 
+## Recommended next sequence (2026-12-02)
+
+`main` now contains the Keycloak/Flipt SSO, PR evidence gates and verification hardening. Work proceeds in this
+order:
+
+1. **Vercel Board integration** — the next important task above.
+2. **PR verification backlog** — cross-repo/cross-PR impact, review convergence, ephemeral E2E, mutation testing,
+   post-deploy observation, scheduled maintenance, `REVIEW.md`, blast-radius scoring and secret scanning.
+3. **Platform follow-ups** — runner metric retention/rollups, launchd/Windows service wrappers and the forge proxy
+   websocket E2E.
+4. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and Keycloak group→org mappings.
+5. **Live forge/runner gaps** — live GitHub PAT path, Windows native verification, mTLS and macOS Tart.
+
+The detailed scopes are in `docs/ROADMAP.md` §Next important task, §Recommended next sequence and §PR verification
+backlog.
+
 ## Phase
 
 **Phase 6a — secrets registry + per-agent MCP wiring: complete** (2026-10-30). The last two nav

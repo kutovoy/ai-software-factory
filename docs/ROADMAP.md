@@ -49,6 +49,22 @@ ADR (hosted vs local board) before implementation.
 **Exit:** a Board message opens a work item, the thread carries the whole loop, a verified human reply decides a
 gate, and the merge/experiment evidence is visible in the same thread.
 
+## Recommended next sequence (2026-12-02)
+
+After merging the Keycloak/Flipt/PR-evidence work into `main`, the highest-value order is:
+
+1. **Vercel Board integration** (above) — it is the missing collaboration layer and an intake source; it uses the
+   existing work items, gates, attestation and merge queue instead of adding a second product.
+2. **PR verification backlog** (below) — close the remaining review gaps in this order: cross-repo impact +
+   contract tests, cross-PR collisions, review convergence (3-round cap + finding dedupe), ephemeral E2E for UI
+   changes, mutation testing on changed lines, post-deploy observation + auto-rollback, scheduled maintenance,
+   per-directory `REVIEW.md`, blast-radius scoring, secret scan on push and the explicit “dim, not dark” UI.
+3. **Platform follow-ups** — runner metric retention + rollups (raw 1-minute for 7 days, 5-minute for 30),
+   launchd/Windows service wrappers, and the forge proxy websocket E2E.
+4. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and Keycloak group→org mappings.
+5. **Live forge/runner gaps** — live GitHub PAT path, Windows native live verification, mTLS issuance/rotation
+   and macOS Tart.
+
 ## Phase 0 — Research & foundation ✅ (2026-10-28)
 - OpenSpec initialized, `AGENTS.md`, brief, glossary, ADRs, research corpus.
 - YouTube toolkit (`tools/yt`) + Warp talk analysis + UI nav map.
@@ -257,8 +273,8 @@ Remaining, in rough priority order:
 10. **Live GitHub forge path.** Blocked on a PAT, a real repository and a webhook secret.
 11. **Teams/Jira/GitLab deep integrations.** Unblocked but lower priority; webhook + token clone
     already covers the basic path.
-12. **Phase 6c — external OIDC/IdP group→org mappings.** Keycloak is now the IdP for console/Forgejo/Flipt
-    (ADR-058); group→Forgejo org mappings are still a follow-up.
+12. **Phase 6c — multi-tenant/cloud and group→org mappings.** Keycloak is now the IdP for console/Forgejo/Flipt
+    (ADR-058); Keycloak group→Forgejo org mappings, Temporal Cloud and managed Postgres remain.
 13. **Temporal Cloud.** Blocked on cloud account, namespace and cost decisions.
 14. **Managed Postgres.** Blocked on provider/infrastructure decisions.
 15. **Multi-tenant isolation + Phase 6 exit.** Blocked on items 12–14 and a real remote Linux host.

@@ -3,7 +3,7 @@
 **The open-source software factory**: a team of AI agents runs the SDLC loop behind a web console —
 triage → spec → implement → review → verify → ship — with human gates optional, model- and harness-agnostic.
 
-[Documentation](docs/HANDOVER.md) | [Architecture](docs/ARCHITECTURE.md) | [API](docs/HANDOVER.md) | [Contributing](CONTRIBUTING.md) | [Security](SECURITY.md)
+[Status](docs/STATUS.md) | [Roadmap](docs/ROADMAP.md) | [Architecture](docs/ARCHITECTURE.md) | [Decisions](docs/DECISIONS.md) | [Contributing](CONTRIBUTING.md) | [Security](SECURITY.md)
 
 [![CI](https://github.com/kutovoy/ai-software-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/kutovoy/ai-software-factory/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
@@ -12,6 +12,43 @@ triage → spec → implement → review → verify → ship — with human gate
 ![Temporal](https://img.shields.io/badge/Temporal-durable%20workflows-000000)
 
 ![The factory console: a dashboard with autonomy state, work items, runs and deliverables](docs/assets/console-dashboard.png)
+
+## Quick start
+
+```bash
+git clone <this-repo> && cd SoftwareFactory
+cp .env.example .env       # set OPENAI_BASE_URL, OPENAI_API_KEY and FACTORY_MODEL
+docker compose up -d --build
+```
+
+- **Console:** http://localhost:3000 — sign in with **Keycloak** (`admin@factory.local` / `factory-admin`
+  in the local dev realm). One Keycloak session covers the console, Forgejo and Flipt.
+- **API:** http://localhost:8080/api/v1.
+- **Local forge:** http://localhost:3000/extras/forgejo/.
+- **Flags:** http://localhost:3102.
+
+Full setup, model/harness options and the first work item are in [Getting started](#getting-started).
+
+## Status (2026-12-02)
+
+The factory loop is implemented end to end: definitions as code, Temporal workflows, human/agent gates,
+risk-tiered autonomy, a merge queue, review packets and PR evidence gates, long-running missions, remote
+runners on Linux/macOS/Windows native, scoring, benchmarks, canary releases and self-improvement. Keycloak is
+the single identity provider for the console, Forgejo and Flipt; the local password is break-glass only.
+
+**Next up:**
+
+1. **Vercel Board integration** — board channels/threads/tasks as the human/agent collaboration and intake
+   surface (watcher → work item, thread projection, verified gate replies, task leases).
+2. **PR verification backlog** — cross-repo and cross-PR impact, review convergence, ephemeral E2E, mutation
+   testing, post-deploy observation, maintenance/knowledge loops, blast-radius scoring.
+3. **Platform follow-ups** — runner metric retention/rollups, launchd/Windows service wrappers, forge proxy
+   websocket E2E.
+4. **Phase 6c** — Temporal Cloud, managed Postgres, multi-tenant isolation and group→org mappings.
+5. **Live GitHub forge path** and remaining Windows/mTLS/Tart verification.
+
+See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full sequence and [`docs/STATUS.md`](docs/STATUS.md) for what is
+verified.
 
 ## Introduction
 
@@ -233,7 +270,8 @@ The factory is measurable, verifiable and explainable, not just autonomous:
 - **Progressive context.** `mcp.discovery` selects the relevant MCP servers for a task prompt, records discovered
   tools and reports schema-size savings instead of handing every server to every run.
 - **Governance.** Optional autonomy levels, model allowlists, deny/human-required action policies, `policy` audit
-  steps and a governance/audit API; SSO/OIDC remains a Phase 6c decision.
+  steps and a governance/audit API. Keycloak OIDC is the default console sign-in; the local password is
+  break-glass, and Keycloak groups map to admin/member.
 - **CLI surface.** `factory run` starts a chat run through the same API/runner path; `factory intake` creates work
   through the intake contract for CI and scripts.
 
